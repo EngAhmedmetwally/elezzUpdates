@@ -169,6 +169,8 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
     form.setValue(`items.${index}.productId`, product.id);
     if (product.weight) {
         form.setValue(`items.${index}.weight`, product.weight);
+    } else {
+        form.setValue(`items.${index}.weight`, undefined);
     }
     setActiveProductIndex(null);
     form.trigger(`items.${index}.productId`);
@@ -255,16 +257,18 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
             const commissionRulesSnap = await get(ref(database, 'commission-rules'));
             const commissionAmount = commissionRulesSnap.val()?.["تم التسجيل"]?.amount || 0;
 
-            const newOrder: Order = {
+            // Sanitize the order object to remove any 'undefined' values which are forbidden in Firebase RTDB
+            // Using JSON.parse(JSON.stringify()) is an effective way to remove undefined properties from nested objects/arrays.
+            const newOrder: Order = JSON.parse(JSON.stringify({
                 id: orderId,
                 customerName: data.customerName,
-                facebookName: data.facebookName,
+                facebookName: data.facebookName || "",
                 customerPhone1: data.customerPhone1,
-                customerPhone2: data.customerPhone2,
+                customerPhone2: data.customerPhone2 || "",
                 customerAddress: data.customerAddress,
                 zoning: data.zoning,
                 paymentMethod: data.paymentMethod,
-                items: data.items as OrderItem[],
+                items: data.items,
                 shippingCost: data.shippingCost || 0,
                 total,
                 status: "تم التسجيل",
@@ -283,7 +287,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                     }
                 },
                 totalCommission: commissionAmount,
-            };
+            }));
 
             await set(ref(database, orderPath), newOrder);
             await idbPut('orders', { ...newOrder, path: orderPath });
