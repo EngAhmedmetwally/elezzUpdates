@@ -5,17 +5,17 @@ import * as React from "react";
 import { PageHeader } from "@/components/page-header";
 import { useLanguage } from "@/components/language-provider";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { Customer } from "@/lib/types";
+import type { Customer, Order } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CustomersClient } from "./components/client";
 import { getCustomerColumns } from "./components/columns";
 import { Button } from "@/components/ui/button";
-import { Upload, Download, FileSpreadsheet } from "lucide-react";
+import { Upload, Download, FileSpreadsheet, RefreshCw, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import * as XLSX from "xlsx";
 import { saveAs } from "file-saver";
-import { useDatabase, useMemoFirebase } from "@/firebase";
-import { ref, update, query, limitToLast } from "firebase/database";
+import { useDatabase, useMemoFirebase, useUser } from "@/firebase";
+import { ref, update, query, limitToLast, get } from "firebase/database";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +37,8 @@ export default function CustomersPage() {
   const { language } = useLanguage();
   const { toast } = useToast();
   const database = useDatabase();
+  const { user } = useUser();
+  const isAdmin = user?.role === 'Admin';
 
   // OPTIMIZATION: Limit RTDB listener to last 1000 items. 
   // Most users only need recent active customers. Permanently cached in IDB.
@@ -47,6 +49,13 @@ export default function CustomersPage() {
 
   const { data: allCustomers, isLoading: isLoadingCustomers } = useRealtimeCachedCollection<Customer & {id: string}>('customers', customersQuery);
   
+  // We need orders to accurately display/fix counts
+  const ordersQuery = useMemoFirebase(() => {
+    if (!database) return null;
+    return query(ref(database, 'orders'), limitToLast(1000)); // Load more for better local stats
+  }, [database]);
+  const { data: allOrders } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
+
   const whatsappQuery = useMemoFirebase(() => {
       if (!database) return null;
       return query(ref(database, 'whatsapp-logs'), limitToLast(300));
@@ -56,18 +65,113 @@ export default function CustomersPage() {
   
   const [isExportDialogOpen, setIsExportDialogOpen] = React.useState(false);
   const [exportPassword, setExportPassword] = React.useState("");
+  const [isRepairing, setIsRepairing] = React.useState(false);
 
   const customersWithOrderData = React.useMemo((): CustomerWithOrderCount[] => {
     if (!allCustomers) return [];
-    return allCustomers.map(customer => ({
-        ...customer,
-        id: customer.id,
-        orderCount: customer.orderCount || 0,
-        lastOrderDate: customer.lastOrderDate || '',
-    }));
-  }, [allCustomers]);
+
+    // Map loaded orders to phones for local count verification
+    const localOrderStats = new Map<string, { count: number, lastDate: string }>();
+    if (allOrders) {
+        allOrders.forEach(order => {
+            if (!order.customerPhone1) return;
+            const current = localOrderStats.get(order.customerPhone1) || { count: 0, lastDate: '' };
+            current.count += 1;
+            if (!current.lastDate || order.createdAt > current.lastDate) {
+                current.lastDate = order.createdAt;
+            }
+            localOrderStats.set(order.customerPhone1, current);
+        });
+    }
+
+    return allCustomers.map(customer => {
+        const local = localOrderStats.get(customer.customerPhone1);
+        
+        // Take the max of DB metadata and what we found in local batch
+        const finalCount = Math.max(customer.orderCount || 0, local?.count || 0);
+        const finalDate = (local?.lastDate && (!customer.lastOrderDate || local.lastDate > customer.lastOrderDate))
+            ? local.lastDate
+            : (customer.lastOrderDate || '');
+
+        return {
+            ...customer,
+            id: customer.id || customer.customerPhone1,
+            orderCount: finalCount,
+            lastOrderDate: finalDate,
+        };
+    });
+  }, [allCustomers, allOrders]);
 
   const columns = React.useMemo(() => getCustomerColumns(language, whatsappLogs), [language, whatsappLogs]);
+
+  const handleRepairStats = async () => {
+      if (!database || !isAdmin) return;
+      
+      setIsRepairing(true);
+      try {
+          // Fetch ALL orders for a complete repair (one-time heavy operation)
+          const ordersSnap = await get(ref(database, 'orders'));
+          if (!ordersSnap.exists()) {
+              toast({ title: language === 'ar' ? "لا توجد طلبات" : "No orders found" });
+              setIsRepairing(false);
+              return;
+          }
+
+          const allOrdersData = ordersSnap.val();
+          const statsMap = new Map<string, { count: number, lastDate: string }>();
+
+          // Process all orders to build accurate map
+          Object.values(allOrdersData).forEach((order: any) => {
+              const phone = order.customerPhone1;
+              if (!phone) return;
+              const current = statsMap.get(phone) || { count: 0, lastDate: '' };
+              current.count += 1;
+              if (!current.lastDate || order.createdAt > current.lastDate) {
+                  current.lastDate = order.createdAt;
+              }
+              statsMap.set(phone, current);
+          });
+
+          // Fetch all customers to update
+          const customersSnap = await get(ref(database, 'customers'));
+          if (!customersSnap.exists()) return;
+
+          const allCustomersData = customersSnap.val();
+          const updates: { [key: string]: any } = {};
+          let count = 0;
+
+          Object.keys(allCustomersData).forEach(phone => {
+              const stats = statsMap.get(phone);
+              const cust = allCustomersData[phone];
+              
+              if (stats) {
+                  if (cust.orderCount !== stats.count || cust.lastOrderDate !== stats.lastDate) {
+                      updates[`customers/${phone}/orderCount`] = stats.count;
+                      updates[`customers/${phone}/lastOrderDate`] = stats.lastDate;
+                      count++;
+                  }
+              } else if (cust.orderCount !== 0) {
+                  updates[`customers/${phone}/orderCount`] = 0;
+                  updates[`customers/${phone}/lastOrderDate`] = "";
+                  count++;
+              }
+          });
+
+          if (count > 0) {
+              await update(ref(database), updates);
+              toast({ 
+                  title: language === 'ar' ? "تم تحديث البيانات" : "Data Repaired", 
+                  description: language === 'ar' ? `تم تحديث ${count} عميل.` : `Updated ${count} customers.` 
+              });
+          } else {
+              toast({ title: language === 'ar' ? "البيانات سليمة بالفعل" : "Data is already accurate" });
+          }
+      } catch (e: any) {
+          toast({ variant: "destructive", title: "Error", description: e.message });
+      } finally {
+          setIsRepairing(false);
+      }
+  };
 
   const handleCustomerUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (!database) return;
@@ -121,6 +225,17 @@ export default function CustomersPage() {
     <div>
       <PageHeader title={language === 'ar' ? 'العملاء' : 'Customers'}>
         <div className="flex flex-wrap gap-2">
+            {isAdmin && (
+                <Button 
+                    variant="outline" 
+                    className="text-orange-600 border-orange-600/30 hover:bg-orange-50"
+                    onClick={handleRepairStats}
+                    disabled={isRepairing}
+                >
+                    {isRepairing ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <RefreshCw className="me-2 h-4 w-4" />}
+                    {language === 'ar' ? 'تحديث الإحصائيات' : 'Refresh Stats'}
+                </Button>
+            )}
             <Button variant="outline" onClick={() => setIsExportDialogOpen(true)}><FileSpreadsheet className="me-2 h-4 w-4" />{language === 'ar' ? 'استخراج' : 'Export'}</Button>
             <Button variant="outline" onClick={() => document.getElementById('imp-cust')?.click()}><Upload className="me-2 h-4 w-4" />{language === 'ar' ? 'استيراد' : 'Import'}</Button>
         </div>
