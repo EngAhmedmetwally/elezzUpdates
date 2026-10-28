@@ -66,44 +66,61 @@ export function CustomersClient<TData extends CustomerWithOrderCount, TValue>({
   const [isBroadcastOpen, setIsBroadcastOpen] = React.useState(false);
   const [broadcastMessage, setBroadcastMessage] = React.useState("");
   const [recencyFilter, setRecencyFilter] = React.useState("all");
+  const [orderCountFilter, setOrderCountFilter] = React.useState("all");
 
   const { language } = useLanguage();
   const isMobile = useIsMobile();
 
-  // Optimized logs fetching using existing pattern
   const { data: whatsappLogs } = useRealtimeCachedCollection<any>('whatsapp-logs');
   const { data: appSettings } = useRealtimeCachedCollection<any>('app-settings');
   const whatsappConfig = appSettings?.find(s => s.id === 'main')?.whatsapp;
 
-  const filteredByRecency = React.useMemo(() => {
+  const filteredData = React.useMemo(() => {
     const now = new Date();
     const oneWeekAgo = subDays(now, 7);
     const oneMonthAgo = subDays(now, 30);
 
     return data.filter(customer => {
-      if (recencyFilter === "all") return true;
-      
-      const lastDateStr = customer.lastOrderDate;
-      const lastDate = lastDateStr ? new Date(lastDateStr) : null;
+      // 1. Recency Filter
+      let passRecency = true;
+      if (recencyFilter !== "all") {
+        const lastDateStr = customer.lastOrderDate;
+        const lastDate = lastDateStr ? new Date(lastDateStr) : null;
 
-      if (recencyFilter === "week") {
-        return lastDate && isAfter(lastDate, oneWeekAgo);
+        if (recencyFilter === "week") {
+          passRecency = !!(lastDate && isAfter(lastDate, oneWeekAgo));
+        } else if (recencyFilter === "month") {
+          passRecency = !!(lastDate && isAfter(lastDate, oneMonthAgo));
+        } else if (recencyFilter === "inactive") {
+          passRecency = !!(lastDate && isBefore(lastDate, oneMonthAgo));
+        } else if (recencyFilter === "never") {
+          passRecency = !lastDate;
+        }
       }
-      if (recencyFilter === "month") {
-        return lastDate && isAfter(lastDate, oneMonthAgo);
+
+      if (!passRecency) return false;
+
+      // 2. Order Count Filter
+      let passOrderCount = true;
+      if (orderCountFilter !== "all") {
+        const count = customer.orderCount || 0;
+        if (orderCountFilter === "1") {
+          passOrderCount = count === 1;
+        } else if (orderCountFilter === "2") {
+          passOrderCount = count === 2;
+        } else if (orderCountFilter === "more") {
+          passOrderCount = count > 2;
+        } else if (orderCountFilter === "0") {
+          passOrderCount = count === 0;
+        }
       }
-      if (recencyFilter === "inactive") {
-        return lastDate && isBefore(lastDate, oneMonthAgo);
-      }
-      if (recencyFilter === "never") {
-        return !lastDate;
-      }
-      return true;
+
+      return passOrderCount;
     });
-  }, [data, recencyFilter]);
+  }, [data, recencyFilter, orderCountFilter]);
 
   const table = useReactTable({
-    data: filteredByRecency,
+    data: filteredData,
     columns,
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
@@ -138,7 +155,7 @@ export function CustomersClient<TData extends CustomerWithOrderCount, TValue>({
   const filters = (
     <div className="flex flex-col gap-4 py-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-1 flex-col sm:flex-row gap-2 max-w-2xl">
+        <div className="flex flex-1 flex-col sm:flex-row gap-2 max-w-3xl">
           <div className="flex-1">
             <Input
               placeholder={language === 'ar' ? 'بحث بالاسم أو الهاتف...' : 'Search by name or phone...'}
@@ -146,17 +163,30 @@ export function CustomersClient<TData extends CustomerWithOrderCount, TValue>({
               onChange={(event) => setGlobalFilter(event.target.value)}
             />
           </div>
-          <div className="w-full sm:w-64">
+          <div className="w-full sm:w-48">
             <Select value={recencyFilter} onValueChange={setRecencyFilter}>
               <SelectTrigger>
                 <SelectValue placeholder={language === 'ar' ? 'تصفية حسب النشاط' : 'Filter by activity'} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">{language === 'ar' ? 'الكل' : 'All'}</SelectItem>
-                <SelectItem value="week">{language === 'ar' ? 'اشتروا خلال آخر أسبوع' : 'Bought last week'}</SelectItem>
-                <SelectItem value="month">{language === 'ar' ? 'اشتروا خلال آخر شهر' : 'Bought last month'}</SelectItem>
-                <SelectItem value="inactive">{language === 'ar' ? 'لم يشتروا منذ أكثر من شهر' : 'Inactive > 1 month'}</SelectItem>
-                <SelectItem value="never">{language === 'ar' ? 'عملاء بدون طلبات' : 'Customers with no orders'}</SelectItem>
+                <SelectItem value="all">{language === 'ar' ? 'كل الأوقات' : 'All Time'}</SelectItem>
+                <SelectItem value="week">{language === 'ar' ? 'آخر أسبوع' : 'Last week'}</SelectItem>
+                <SelectItem value="month">{language === 'ar' ? 'آخر شهر' : 'Last month'}</SelectItem>
+                <SelectItem value="inactive">{language === 'ar' ? 'غير نشط > شهر' : 'Inactive > 1 mo'}</SelectItem>
+                <SelectItem value="never">{language === 'ar' ? 'بدون طلبات' : 'No orders'}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-full sm:w-48">
+            <Select value={orderCountFilter} onValueChange={setOrderCountFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder={language === 'ar' ? 'عدد الطلبات' : 'Order count'} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{language === 'ar' ? 'كل الطلبات' : 'All Counts'}</SelectItem>
+                <SelectItem value="1">{language === 'ar' ? 'طلبية واحدة' : '1 Order'}</SelectItem>
+                <SelectItem value="2">{language === 'ar' ? 'طلبيتان' : '2 Orders'}</SelectItem>
+                <SelectItem value="more">{language === 'ar' ? 'أكثر من طلبين' : 'More than 2'}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -378,7 +408,6 @@ function BroadcastDialog({ open, onOpenChange, selectedCustomers, message, onMes
 
               if (res.success) {
                   results[phone] = { status: 'sent' };
-                  // Log to database
                   const logRef = ref(database, `whatsapp-logs/${phone}`);
                   update(logRef, {
                       status: 'sent',
@@ -400,7 +429,6 @@ function BroadcastDialog({ open, onOpenChange, selectedCustomers, message, onMes
 
           setSendResults({...results});
           setSendingProgress(((i + 1) / selectedCustomers.length) * 100);
-          // Small delay to prevent API flooding
           await new Promise(resolve => setTimeout(resolve, 800));
       }
 
