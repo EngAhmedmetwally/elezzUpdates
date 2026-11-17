@@ -127,6 +127,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     const permissions = user.permissions as any;
 
     return navItems.map(item => {
+        // Governorates screen is strictly for Admins only
+        if (item.id === 'governorates') return null;
+
         if (item.id === 'reports' && item.children) {
             if (!permissions.reports) return null;
             const visibleChildren = item.children.filter(child => 

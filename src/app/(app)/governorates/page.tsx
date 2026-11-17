@@ -5,10 +5,10 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { PlusCircle, MoreHorizontal, Trash2, Edit } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Trash2, Edit, ShieldAlert } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { useToast } from "@/hooks/use-toast";
-import { useDatabase } from "@/firebase";
+import { useDatabase, useUser } from "@/firebase";
 import { ref, set, push, update, remove } from "firebase/database";
 import type { Governorate } from "@/lib/types";
 
@@ -62,6 +62,9 @@ export default function GovernoratesPage() {
   const { language } = useLanguage();
   const { toast } = useToast();
   const database = useDatabase();
+  const { user } = useUser();
+  const isAdmin = user?.role === 'Admin' || user?.email === 'emergency.admin@elezz.com';
+
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = React.useState(false);
   const [selectedGov, setSelectedGov] = React.useState<Governorate | null>(null);
@@ -75,7 +78,7 @@ export default function GovernoratesPage() {
 
   // Default "Alexandria" if empty
   React.useEffect(() => {
-    if (!isLoading && governorates.length === 0 && database) {
+    if (!isLoading && governorates.length === 0 && database && isAdmin) {
         const alexRef = ref(database, 'governorates/alex');
         set(alexRef, {
             id: 'alex',
@@ -83,7 +86,7 @@ export default function GovernoratesPage() {
             createdAt: new Date().toISOString()
         });
     }
-  }, [isLoading, governorates, database, language]);
+  }, [isLoading, governorates, database, language, isAdmin]);
 
   React.useEffect(() => {
     if (selectedGov) {
@@ -92,6 +95,16 @@ export default function GovernoratesPage() {
       form.reset({ name: "" });
     }
   }, [selectedGov, form]);
+
+  if (!isAdmin) {
+    return (
+        <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
+            <ShieldAlert className="h-16 w-16 text-destructive" />
+            <h2 className="text-2xl font-bold">{language === 'ar' ? 'غير مصرح' : 'Unauthorized'}</h2>
+            <p className="text-muted-foreground">{language === 'ar' ? 'هذه الشاشة مخصصة للمديرين فقط.' : 'This screen is for admins only.'}</p>
+        </div>
+    );
+  }
 
   const handleDialogOpen = (gov: Governorate | null) => {
     setSelectedGov(gov);
