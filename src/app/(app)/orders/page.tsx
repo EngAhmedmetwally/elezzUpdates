@@ -4,7 +4,7 @@
 import * as React from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Upload, Download, MoreHorizontal } from "lucide-react";
+import { PlusCircle, Upload, Download, MoreHorizontal, MapPin } from "lucide-react";
 import { OrdersClient } from "./components/client";
 import { getOrderColumns } from "./components/columns";
 import {
@@ -35,6 +35,7 @@ import type { Order, OrderStatus, Product, ShippingZone, Customer, Governorate }
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 import { subDays } from "date-fns";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 
 export default function OrdersPage() {
@@ -61,7 +62,16 @@ export default function OrdersPage() {
   
   const [searchTerm, setSearchTerm] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [govFilter, setGovFilter] = React.useState("all");
   const [visibleCount, setVisibleCount] = React.useState(25);
+
+  const isAdmin = React.useMemo(() => 
+    user?.role === 'Admin' || user?.email === 'emergency.admin@elezz.com', 
+  [user]);
+
+  const hasMultiGovAccess = React.useMemo(() => 
+    user?.governorateId === 'all' || user?.email === 'emergency.admin@elezz.com',
+  [user]);
 
   const currentBranchName = React.useMemo(() => {
     if (!user) return "";
@@ -79,11 +89,14 @@ export default function OrdersPage() {
 
     // 1. Governorate & Personnel Visibility
     if (user) {
-        const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
-        
-        // Governorate Filter (Prevent cross-province processing)
+        // First Level: Hard restriction by user's assigned governorate (if not 'all')
         if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
             result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
+        }
+
+        // Second Level: User-selected filter (for multi-gov users)
+        if (hasMultiGovAccess && govFilter !== 'all') {
+            result = result.filter(order => (order.governorateId || "alex") === govFilter);
         }
 
         const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
@@ -129,7 +142,7 @@ export default function OrdersPage() {
     }
     
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [allOrders, user, fromDate, toDate, searchTerm, statusFilter]);
+  }, [allOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
   const displayedOrders = React.useMemo(() => {
     return filteredOrders.slice(0, visibleCount);
@@ -207,6 +220,43 @@ export default function OrdersPage() {
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex-1"><DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} /></div>
             <div className="flex-1"><DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} /></div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-4">
+              {hasMultiGovAccess && (
+                  <div className="w-full sm:w-64">
+                    <Select value={govFilter} onValueChange={setGovFilter}>
+                        <SelectTrigger className="w-full">
+                            <div className="flex items-center gap-2">
+                                <MapPin className="h-4 w-4 text-muted-foreground" />
+                                <SelectValue placeholder={language === 'ar' ? "تصفية بالمحافظة" : "Filter by Governorate"} />
+                            </div>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{language === 'ar' ? "كل المحافظات" : "All Governorates"}</SelectItem>
+                            {governorates?.map(gov => (
+                                <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                  </div>
+              )}
+              <Select
+                value={statusFilter}
+                onValueChange={setStatusFilter}
+              >
+                <SelectTrigger className="w-full sm:w-64">
+                  <SelectValue placeholder={language === 'ar' ? "فلترة حسب الحالة" : "Filter by status"} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{language === 'ar' ? "كل الحالات" : "All Statuses"}</SelectItem>
+                  {uniqueOrderStatuses.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {status}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
           </div>
         </div>
         <Card className="lg:col-span-1">

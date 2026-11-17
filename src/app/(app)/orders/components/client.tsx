@@ -22,13 +22,6 @@ import {
 } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language-provider";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { Order, OrderStatus, OrderItem } from "@/lib/types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -137,24 +130,8 @@ export function OrdersClient<TData extends Order, TValue>({
           placeholder={language === 'ar' ? 'بحث (رقم طلب, عميل, هاتف, فيسبوك)...' : 'Search (ID, customer, phone, facebook)...'}
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}
-          className="max-w-sm"
+          className="w-full md:max-w-md"
         />
-        <Select
-          value={statusFilter}
-          onValueChange={onStatusChange}
-        >
-          <SelectTrigger className="w-full max-w-xs">
-            <SelectValue placeholder={language === 'ar' ? "فلترة حسب الحالة" : "Filter by status"} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{language === 'ar' ? "كل الحالات" : "All Statuses"}</SelectItem>
-            {statuses.map((status) => (
-              <SelectItem key={status} value={status}>
-                {status}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </div>
   );
 
