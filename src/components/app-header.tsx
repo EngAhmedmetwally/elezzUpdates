@@ -1,6 +1,7 @@
 
 "use client";
 
+import * as React from "react";
 import { usePathname } from "next/navigation";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { UserNav } from "@/components/user-nav";
@@ -9,14 +10,27 @@ import { LanguageToggle } from "./language-toggle";
 import { useLanguage } from "./language-provider";
 import { useUser } from "@/firebase";
 import { ConnectionStatus } from "./connection-status";
+import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
+import type { Governorate } from "@/lib/types";
+import { User as UserIcon, MapPin } from "lucide-react";
 
 export default function AppHeader() {
   const { language } = useLanguage();
   const pathname = usePathname();
   const { user } = useUser();
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
   const isHomePage = pathname === '/home';
   const isAdmin = user?.email === 'emergency.admin@elezz.com';
   const showSidebarTrigger = isAdmin || !isHomePage;
+
+  const userBranchName = React.useMemo(() => {
+    if (!user) return "";
+    if (user.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
+    const govId = user.governorateId || "alex"; // Default to Alexandria for legacy
+    const gov = governorates?.find(g => g.id === govId);
+    return gov?.name || govId || "";
+  }, [user, governorates, language]);
 
   return (
     <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm print-hidden">
@@ -25,9 +39,31 @@ export default function AppHeader() {
             {showSidebarTrigger && <SidebarTrigger className="md:hidden" />}
             <div className="hidden md:block font-bold text-lg">العز ماركت</div>
         </div>
-        <div className="ml-auto flex items-center space-x-2">
+
+        {/* User Status Center Badge */}
+        <div className="flex-1 flex justify-center items-center">
+            {user && (
+                <div className="hidden sm:flex items-center gap-4 px-4 py-1.5 bg-primary/5 rounded-full border border-primary/20 shadow-sm">
+                    <div className="flex items-center gap-2">
+                        <div className="p-1 bg-primary/10 rounded-full">
+                            <UserIcon className="h-3 w-3 text-primary" />
+                        </div>
+                        <span className="text-xs font-bold truncate max-w-[120px]">{user.name}</span>
+                    </div>
+                    <div className="w-px h-3 bg-border" />
+                    <div className="flex items-center gap-2">
+                        <div className="p-1 bg-orange-100 dark:bg-orange-900/30 rounded-full">
+                            <MapPin className="h-3 w-3 text-orange-600" />
+                        </div>
+                        <span className="text-xs font-bold text-orange-600 truncate max-w-[120px]">{userBranchName}</span>
+                    </div>
+                </div>
+            )}
+        </div>
+
+        <div className="ml-auto flex items-center space-x-2 rtl:space-x-reverse">
           <ConnectionStatus />
-          <div className="hidden items-center space-x-2 md:flex">
+          <div className="hidden items-center space-x-2 md:flex rtl:space-x-reverse">
             <LanguageToggle />
             <ThemeToggle />
             <UserNav />
