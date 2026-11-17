@@ -2,8 +2,8 @@
 'use client';
 
 const DB_NAME = 'ElEzzMarketDB';
-const DB_VERSION = 95; // Bumping version significantly to ensure clean state
-const STORES = ['orders', 'users', 'products', 'shipping-zones', 'commission-rules', 'customers', 'app-settings', 'receipt-settings', 'sync-timestamps', 'commissions', 'order-statuses', 'adjustments', 'whatsapp-logs'];
+const DB_VERSION = 96; // Bumping version for governorates store
+const STORES = ['orders', 'users', 'products', 'shipping-zones', 'commission-rules', 'customers', 'app-settings', 'receipt-settings', 'sync-timestamps', 'commissions', 'order-statuses', 'adjustments', 'whatsapp-logs', 'governorates'];
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -38,7 +38,7 @@ const openDB = (): Promise<IDBDatabase> => {
       const dbInstance = (event.target as IDBOpenDBRequest).result;
       STORES.forEach(storeName => {
         if (!dbInstance.objectStoreNames.contains(storeName)) {
-            if (['orders', 'users', 'products', 'shipping-zones', 'commission-rules', 'customers', 'commissions', 'order-statuses', 'adjustments', 'whatsapp-logs'].includes(storeName)) {
+            if (['orders', 'users', 'products', 'shipping-zones', 'commission-rules', 'customers', 'commissions', 'order-statuses', 'adjustments', 'whatsapp-logs', 'governorates'].includes(storeName)) {
                  dbInstance.createObjectStore(storeName, { keyPath: 'id' });
             } else if (storeName === 'sync-timestamps') {
                 dbInstance.createObjectStore(storeName, { keyPath: 'collection' });

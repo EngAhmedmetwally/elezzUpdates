@@ -27,9 +27,10 @@ import { useLanguage } from "@/components/language-provider";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import type { User, AppSettings, Permissions } from "@/lib/types";
+import type { User, AppSettings, Permissions, Governorate } from "@/lib/types";
 import { useDatabase, useDoc, useMemoFirebase } from "@/firebase";
 import { ref, set, push, update } from "firebase/database";
+import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 
 
 const permissionsSchema = z.object({
@@ -63,6 +64,7 @@ const getUserFormSchema = (isEditMode: boolean) => z.object({
   username: z.string().optional(),
   password: z.string().optional(),
   role: z.enum(["Admin", "Moderator", "Courier"]),
+  governorateId: z.string().min(1, "المحافظة مطلوبة"),
   phone1: z.string().optional(),
   phone2: z.string().optional(),
   orderVisibility: z.enum(["all", "own"]).default("own"),
@@ -77,6 +79,7 @@ const getUserFormSchema = (isEditMode: boolean) => z.object({
     commissions: permissionsSchema.pick({ view: true, edit: true }),
     adjustments: permissionsSchema,
     whatsapp: permissionsSchema.pick({ view: true, edit: true }),
+    governorates: permissionsSchema,
     settings: permissionsSchema.pick({ view: true, edit: true }),
     reports: reportPermissionsSchema,
   }).optional(),
@@ -108,6 +111,7 @@ const screensConfig = [
   { id: 'customers', name: 'Customers', arName: 'العملاء', perms: ['view'] },
   { id: 'products', name: 'Products', arName: 'المنتجات', perms: ['view', 'add', 'edit', 'delete'] },
   { id: 'users', name: 'Users', arName: 'المستخدمون', perms: ['view', 'add', 'edit', 'delete'] },
+  { id: 'governorates', name: 'Governorates', arName: 'المحافظات', perms: ['view', 'add', 'edit', 'delete'] },
   { id: 'shipping', name: 'Shipping', arName: 'الشحن', perms: ['view', 'add', 'edit', 'delete'] },
   { id: 'onHoldOrders', name: 'On Hold Orders', arName: 'الطلبات المعلقة', perms: ['view'] },
   { id: 'commissions', name: 'Commissions', arName: 'العمولات', perms: ['view', 'edit'] },
@@ -151,6 +155,7 @@ const defaultPermissions: Permissions = {
     customers: { view: true },
     products: { view: true, add: true, edit: true, delete: false },
     users: { view: false, add: false, edit: false, delete: false },
+    governorates: { view: false, add: false, edit: false, delete: false },
     shipping: { view: true, add: true, edit: true, delete: false },
     onHoldOrders: { view: true },
     commissions: { view: true, edit: true },
@@ -177,6 +182,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
   const isEditMode = !!userToEdit;
   
   const formSchema = getUserFormSchema(isEditMode);
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   
   const appSettingsRef = useMemoFirebase(() => database ? ref(database, 'app-settings/main') : null, [database]);
   const { data: appSettings } = useDoc<AppSettings>(appSettingsRef);
@@ -188,6 +194,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
       username: "",
       password: "",
       role: "Moderator",
+      governorateId: "alex",
       phone1: "",
       phone2: "",
       orderVisibility: "own",
@@ -217,6 +224,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
         username: userToEdit.username,
         password: '',
         role: userToEdit.role,
+        governorateId: userToEdit.governorateId || "alex",
         phone1: userToEdit.phone1 || "",
         phone2: userToEdit.phone2 || "",
         orderVisibility: userToEdit.orderVisibility || 'own',
@@ -245,6 +253,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
               username: data.username || userToEdit.username,
               email: `${data.username || userToEdit.username}@elezz.com`,
               role: data.role,
+              governorateId: data.governorateId,
               phone1: data.phone1 || "",
               phone2: data.phone2 || "",
               orderVisibility: data.orderVisibility,
@@ -268,6 +277,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                 email: `${username}@elezz.com`,
                 password: data.password!,
                 role: data.role,
+                governorateId: data.governorateId,
                 phone1: data.phone1 || "",
                 phone2: data.phone2 || "",
                 orderVisibility: data.orderVisibility,
@@ -348,6 +358,26 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                   <SelectItem value="Admin">{roles.Admin}</SelectItem>
                   <SelectItem value="Moderator">{roles.Moderator}</SelectItem>
                   <SelectItem value="Courier">{roles.Courier}</SelectItem>
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="governorateId"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{language === 'ar' ? 'المحافظة التابع لها' : 'Assigned Governorate'}</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value}>
+                <FormControl>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value="all">{language === 'ar' ? 'جميع المحافظات' : 'All Governorates'}</SelectItem>
+                  {governorates.map(gov => <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>)}
                 </SelectContent>
               </Select>
               <FormMessage />

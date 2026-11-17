@@ -30,6 +30,7 @@ import {
   Clock,
   CircleDollarSign,
   MessageSquare,
+  Map,
 } from "lucide-react";
 import { Logo } from "@/components/icons/logo";
 import Link from "next/link";
@@ -47,6 +48,7 @@ const navItems = [
   { href: "/customers", icon: Users2, label: "Customers", arLabel: "العملاء", id: "customers" },
   { href: "/products", icon: ShoppingBag, label: "Products", arLabel: "المنتجات", id: "products" },
   { href: "/users", icon: Users, label: "Users", arLabel: "المستخدمون", id: "users" },
+  { href: "/governorates", icon: Map, label: "Governorates", arLabel: "المحافظات", id: "governorates" },
   { href: "/shipping", icon: Truck, label: "Shipping", arLabel: "الشحن", id: "shipping" },
   { href: "/on-hold-orders", icon: Clock, label: "On Hold Orders", arLabel: "الطلبات المعلقة", id: "onHoldOrders" },
   { href: "/commissions", icon: BadgePercent, label: "Commissions", arLabel: "العمولات", id: "commissions" },
@@ -81,7 +83,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   
   const { user, isUserLoading } = useUser();
   const isHomePage = pathname === '/home';
-  const isAdmin = user?.email === 'emergency.admin@elezz.com';
+  const isAdmin = user?.email === 'emergency.admin@elezz.com' || user?.role === 'Admin';
   const showSidebar = isAdmin || !isHomePage;
 
   // Aggressive fix for "Screen Freezing" by forcing pointer-events and removing aria-hidden

@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useDatabase, useUser, useMemoFirebase } from "@/firebase";
 import { ref, query, limitToLast } from "firebase/database";
-import type { Order, OrderStatus, Product, ShippingZone, Customer } from "@/lib/types";
+import type { Order, OrderStatus, Product, ShippingZone, Customer, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 import { subDays } from "date-fns";
@@ -44,8 +44,6 @@ export default function OrdersPage() {
   const { user } = useUser();
   const database = useDatabase();
 
-  // OPTIMIZATION: Limit RTDB listener to last 500 items at root. 
-  // Combined with local IDB cache, this saves massive bandwidth.
   const ordersQuery = useMemoFirebase(() => {
     if (!database) return null;
     return query(ref(database, 'orders'), limitToLast(500));
@@ -53,12 +51,11 @@ export default function OrdersPage() {
 
   const { data: allOrders, isLoading } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
   
-  // Pre-load essential static data
   useRealtimeCachedCollection<Product>('products');
   useRealtimeCachedCollection<ShippingZone>('shipping-zones');
   useRealtimeCachedCollection<Customer & {id: string}>('customers');
+  useRealtimeCachedCollection<Governorate>('governorates');
 
-  // Default filter to last 7 days (local filtering on the cached 500 items)
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
   
@@ -73,9 +70,15 @@ export default function OrdersPage() {
     
     let result = [...allOrders];
 
-    // 1. Visibility (Admin/Moderator/Courier)
+    // 1. Governorate & Personnel Visibility
     if (user) {
-        const isAdmin = user.role === 'Admin';
+        const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
+        
+        // Governorate Filter (Prevent cross-province processing)
+        if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
+            result = result.filter(order => order.governorateId === user.governorateId);
+        }
+
         const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
 
         if (!isAdmin && !canSeeAll) {

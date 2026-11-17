@@ -13,6 +13,7 @@ export type Permissions = {
   adjustments: { view: boolean; add: boolean; edit: boolean; delete: boolean; };
   settings: { view: boolean; edit: boolean; };
   whatsapp: { view: boolean; edit: boolean; };
+  governorates: { view: boolean; add: boolean; edit: boolean; delete: boolean; };
   reports: {
     commissions: { view: boolean };
     products: { view: boolean };
@@ -26,6 +27,12 @@ export type Permissions = {
   };
 }
 
+export type Governorate = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
+
 export type User = {
   id: string;
   username: string;
@@ -37,6 +44,7 @@ export type User = {
   status: "نشط" | "معطل";
   createdAt: string;
   orderVisibility?: "all" | "own";
+  governorateId?: string; // "all" or specific ID
   permissions?: Permissions;
   phone1?: string;
   phone2?: string;
@@ -91,6 +99,7 @@ export type Order = {
   customerPhone2?: string;
   customerAddress: string;
   zoning: string;
+  governorateId: string;
   status: OrderStatus;
   items: OrderItem[];
   paymentMethod: PaymentMethod;

@@ -19,7 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { PlusCircle, Trash2, ChevronDown } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/components/language-provider";
-import type { Customer, Product, OrderItem, ShippingZone, AppSettings, Order, OrderEditHistoryItem } from "@/lib/types";
+import type { Customer, Product, OrderItem, ShippingZone, AppSettings, Order, OrderEditHistoryItem, Governorate } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn, formatCurrency } from "@/lib/utils";
 import { useDatabase, useUser } from "@/firebase";
@@ -39,6 +39,7 @@ const orderFormSchema = z.object({
   customerPhone1: z.string().min(10, "رقم الموبايل غير صالح"),
   customerPhone2: z.string().optional(),
   customerAddress: z.string().min(1, "العنوان بالتفصيل مطلوب"),
+  governorateId: z.string().min(1, "المحافظة مطلوبة"),
   zoning: z.string().min(1, "المنطقة مطلوبة"),
   paymentMethod: z.enum(["نقدي عند الاستلام", "انستا باى", "فودافون كاش", "اورانج كاش"], {
       required_error: "طريقة الدفع مطلوبة",
@@ -77,6 +78,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [activeProductSearchIndex, setActiveProductIndex] = React.useState<number | null>(null);
 
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   const { data: customers } = useRealtimeCachedCollection<Customer & {id: string}>('customers');
   const { data: allProducts } = useRealtimeCachedCollection<Product>('products');
   const { data: shippingZones, isLoading: isLoadingZones } = useRealtimeCachedCollection<ShippingZone>('shipping-zones');
@@ -100,6 +102,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
       customerPhone1: "",
       customerPhone2: "",
       customerAddress: "",
+      governorateId: user?.governorateId !== 'all' ? user?.governorateId : "alex",
       zoning: "",
       paymentMethod: "نقدي عند الاستلام",
       shippingCost: 0,
@@ -122,6 +125,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
             customerPhone1: orderToEdit.customerPhone1,
             customerPhone2: orderToEdit.customerPhone2 || "",
             customerAddress: orderToEdit.customerAddress,
+            governorateId: orderToEdit.governorateId,
             zoning: orderToEdit.zoning,
             paymentMethod: orderToEdit.paymentMethod || "نقدي عند الاستلام",
             shippingCost: orderToEdit.shippingCost || 0,
@@ -193,13 +197,11 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
 
     setIsSubmitting(true);
     try {
-        // Refetch settings to ensure we are using the latest auto-generate preference
         const settingsSnap = await get(ref(database, 'app-settings/main'));
         const activeAutoId = settingsSnap.exists() ? settingsSnap.val().autoGenerateOrderId : isAutoIdEnabled;
 
         if (isEditMode && orderToEdit) {
             let orderPath = orderToEdit.path;
-            // Support finding order path if not explicitly provided
             if (!orderPath) {
                 const lookupSnap = await get(ref(database, `order-lookup/${orderToEdit.id}`));
                 orderPath = lookupSnap.exists() ? lookupSnap.val() : `orders/${orderToEdit.id}`;
@@ -251,14 +253,11 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
             
             const now = new Date();
             const nowIso = now.toISOString();
-            // OPTIMIZATION: Flat path at root 'orders/ID' saves massive bandwidth vs folders YYYY/MM/DD
             const orderPath = `orders/${orderId}`;
             
             const commissionRulesSnap = await get(ref(database, 'commission-rules'));
             const commissionAmount = commissionRulesSnap.val()?.["تم التسجيل"]?.amount || 0;
 
-            // Sanitize the order object to remove any 'undefined' values which are forbidden in Firebase RTDB
-            // Using JSON.parse(JSON.stringify()) is an effective way to remove undefined properties from nested objects/arrays.
             const newOrder: Order = JSON.parse(JSON.stringify({
                 id: orderId,
                 customerName: data.customerName,
@@ -266,6 +265,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                 customerPhone1: data.customerPhone1,
                 customerPhone2: data.customerPhone2 || "",
                 customerAddress: data.customerAddress,
+                governorateId: data.governorateId,
                 zoning: data.zoning,
                 paymentMethod: data.paymentMethod,
                 items: data.items,
@@ -297,7 +297,6 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
             dbUpdates[`order-lookup/${orderId}`] = orderPath;
             dbUpdates[`customer-orders/${data.customerPhone1}/${orderId}`] = true;
             
-            // Direct customer metadata updates
             const custSnap = await get(ref(database, `customers/${data.customerPhone1}`));
             if (custSnap.exists()) {
                 const custData = custSnap.val();
@@ -452,6 +451,20 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                         </FormLabel>
                         <FormControl><Input {...field} onFocus={(e) => e.target.select()} /></FormControl>
                         <FormMessage />
+                        </FormItem>
+                    )}/>
+                    <FormField control={form.control} name="governorateId" render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>{language === 'ar' ? 'المحافظة' : 'Governorate'}</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl>
+                                    <SelectTrigger><SelectValue placeholder="اختر المحافظة" /></SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                    {governorates.map(gov => <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            <FormMessage />
                         </FormItem>
                     )}/>
                     <FormField control={form.control} name="zoning" render={({ field }) => (

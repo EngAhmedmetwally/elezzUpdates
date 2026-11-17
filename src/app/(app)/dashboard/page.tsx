@@ -17,7 +17,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker";
-import type { Order, User, OrderItem, OrderStatus } from "@/lib/types";
+import type { Order, User, OrderItem, OrderStatus, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 import { PeakTimeChart } from "./peak-time-chart";
@@ -46,8 +46,6 @@ export default function DashboardPage() {
       new Set(allPossibleStatuses.filter(s => s !== 'ملغي'))
   );
 
-  // OPTIMIZATION: Sync orders within range to IDB. 
-  // Note: Hook returns FULL collection from IDB, so we MUST filter locally too.
   const dashboardQuery = useMemoFirebase(() => {
     if (!database || !fromDate || !toDate) return null;
     
@@ -67,9 +65,9 @@ export default function DashboardPage() {
 
   const { data: rawCachedOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', dashboardQuery);
   const { data: users, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
+  useRealtimeCachedCollection<Governorate>('governorates');
 
-  // CRITICAL FIX: Filter orders by DATE locally because IDB returns everything.
-  // Also filter based on user visibility permissions.
+  // Filter based on governorate and date range
   const filteredOrders = React.useMemo(() => {
     if (!rawCachedOrders || !user || !fromDate || !toDate) return [];
     
@@ -83,6 +81,12 @@ export default function DashboardPage() {
     });
 
     const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
+    
+    // Governorate visibility filter
+    if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
+        result = result.filter(order => order.governorateId === user.governorateId);
+    }
+
     const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
 
     if (!isAdmin && !canSeeAll) {
@@ -93,7 +97,7 @@ export default function DashboardPage() {
          }
     }
     
-    return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return result.sort((a, b) => a.createdAt.localeCompare(a.createdAt));
   }, [rawCachedOrders, user, fromDate, toDate]);
 
   const toggleStatus = (status: OrderStatus) => {
