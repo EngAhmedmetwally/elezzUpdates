@@ -26,6 +26,8 @@ export type Permissions = {
     courierCollection: { view: boolean };
     adjustments: { view: boolean };
     adTypes: { view: boolean };
+    productsComparison: { view: boolean };
+    moderatorsComparison: { view: boolean };
   };
 }
 

@@ -57,6 +57,8 @@ const reportPermissionsSchema = z.object({
   cancelled: permissionsSchema.pick({ view: true }),
   adjustments: permissionsSchema.pick({ view: true }),
   adTypes: permissionsSchema.pick({ view: true }),
+  productsComparison: permissionsSchema.pick({ view: true }),
+  moderatorsComparison: permissionsSchema.pick({ view: true }),
 });
 
 
@@ -125,7 +127,9 @@ const reportScreensConfig = [
     { id: 'commissions', name: 'Commissions', arName: 'العمولات' },
     { id: 'adjustments', name: 'Bonuses & Discounts', arName: 'الخصومات والمكافآت' },
     { id: 'products', name: 'Products', arName: 'المنتجات' },
+    { id: 'productsComparison', name: 'Products Comparison', arName: 'مقارنة المنتجات' },
     { id: 'staff', name: 'Staff', arName: 'الموظفون' },
+    { id: 'moderatorsComparison', name: 'Moderators Comparison', arName: 'مقارنة الوسطاء' },
     { id: 'daily', name: 'Daily', arName: 'اليومي' },
     { id: 'adTypes', name: 'Ad Performance', arName: 'أداء الإعلانات' },
     { id: 'courierCollection', name: 'Courier Collection', arName: 'تحصيل المناديب' },
@@ -169,7 +173,9 @@ const defaultPermissions: Permissions = {
         commissions: { view: true },
         adjustments: { view: true },
         products: { view: true },
+        productsComparison: { view: false },
         staff: { view: true },
+        moderatorsComparison: { view: false },
         daily: { view: true },
         courierCollection: { view: true },
         shipping: { view: true },

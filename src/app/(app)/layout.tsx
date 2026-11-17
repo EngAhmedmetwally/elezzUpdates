@@ -32,6 +32,7 @@ import {
   MessageSquare,
   Map,
   Megaphone,
+  ArrowLeftRight,
 } from "lucide-react";
 import { Logo } from "@/components/icons/logo";
 import Link from "next/link";
@@ -67,7 +68,9 @@ const navItems = [
       { href: "/reports", label: "Commissions", arLabel: "العمولات", id: "commissions" },
       { href: "/reports/adjustments", label: "Bonuses & Discounts", arLabel: "الخصومات والمكافآت", id: "adjustments" },
       { href: "/reports/products", label: "Products", arLabel: "المنتجات", id: "products" },
+      { href: "/reports/products-comparison", label: "Products Comparison", arLabel: "مقارنة المنتجات", id: "productsComparison" },
       { href: "/reports/staff", label: "Staff", arLabel: "الموظفون", id: "staff" },
+      { href: "/reports/moderators-comparison", label: "Moderators Comparison", arLabel: "مقارنة الوسطاء", id: "moderatorsComparison" },
       { href: "/reports/daily", label: "Daily", arLabel: "اليومية", id: "daily" },
       { href: "/reports/ad-types", label: "Ad Performance", arLabel: "أداء الإعلانات", id: "adTypes" },
       { href: "/reports/courier-collection", label: "Courier Collection", arLabel: "تحصيل المناديب", id: "courierCollection" },
@@ -127,7 +130,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     if (!user) return [];
 
     return navItems.map(item => {
-        // Governorates screen is strictly for the SUPER Admin only
+        // Governorates screen and Comparison reports are strictly for those with 'all' access (usually Super Admin)
         if (item.id === 'governorates') {
             return isSuperAdmin ? item : null;
         }
@@ -141,9 +144,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         if (item.id === 'reports' && item.children) {
             if (!permissions.reports) return null;
-            const visibleChildren = item.children.filter(child => 
-                permissions.reports[child.id]?.view === true
-            );
+            const visibleChildren = item.children.filter(child => {
+                // Restrictions for cross-branch reports
+                if (child.id === 'productsComparison' || child.id === 'moderatorsComparison') {
+                    return user.governorateId === 'all';
+                }
+                return permissions.reports[child.id]?.view === true;
+            });
             if (visibleChildren.length > 0) {
                 return { ...item, children: visibleChildren, href: visibleChildren[0].href };
             }
