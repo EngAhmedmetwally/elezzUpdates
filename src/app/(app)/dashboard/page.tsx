@@ -46,11 +46,11 @@ export default function DashboardPage() {
       new Set(allPossibleStatuses.filter(s => s !== 'ملغي'))
   );
 
-  // OPTIMIZATION: Filter orders by date range at SERVER level.
+  // OPTIMIZATION: Sync orders within range to IDB. 
+  // Note: Hook returns FULL collection from IDB, so we MUST filter locally too.
   const dashboardQuery = useMemoFirebase(() => {
     if (!database || !fromDate || !toDate) return null;
     
-    // Ensure we cover the full day from 00:00:00 to 23:59:59
     const start = new Date(fromDate);
     start.setHours(0, 0, 0, 0);
     
@@ -65,14 +65,23 @@ export default function DashboardPage() {
     );
   }, [database, fromDate, toDate]);
 
-  const { data: rawFilteredOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', dashboardQuery);
+  const { data: rawCachedOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', dashboardQuery);
   const { data: users, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
 
-  // Filter based on user visibility permissions
+  // CRITICAL FIX: Filter orders by DATE locally because IDB returns everything.
+  // Also filter based on user visibility permissions.
   const filteredOrders = React.useMemo(() => {
-    if (!rawFilteredOrders || !user) return [];
+    if (!rawCachedOrders || !user || !fromDate || !toDate) return [];
     
-    let result = [...rawFilteredOrders];
+    const fromTime = fromDate.getTime();
+    const toTime = new Date(toDate).setHours(23, 59, 59, 999);
+
+    let result = rawCachedOrders.filter(order => {
+        if (!order.createdAt) return false;
+        const orderTime = new Date(order.createdAt).getTime();
+        return orderTime >= fromTime && orderTime <= toTime;
+    });
+
     const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
     const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
 
@@ -84,8 +93,8 @@ export default function DashboardPage() {
          }
     }
     
-    return result;
-  }, [rawFilteredOrders, user]);
+    return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [rawCachedOrders, user, fromDate, toDate]);
 
   const toggleStatus = (status: OrderStatus) => {
     const newSet = new Set(selectedStatuses);
