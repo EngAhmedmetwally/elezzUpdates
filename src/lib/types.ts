@@ -14,6 +14,7 @@ export type Permissions = {
   settings: { view: boolean; edit: boolean; };
   whatsapp: { view: boolean; edit: boolean; };
   governorates: { view: boolean; add: boolean; edit: boolean; delete: boolean; };
+  adTypes: { view: boolean; add: boolean; edit: boolean; delete: boolean; };
   reports: {
     commissions: { view: boolean };
     products: { view: boolean };
@@ -24,8 +25,15 @@ export type Permissions = {
     cancelled: { view: boolean };
     courierCollection: { view: boolean };
     adjustments: { view: boolean };
+    adTypes: { view: boolean };
   };
 }
+
+export type AdType = {
+  id: string;
+  name: string;
+  createdAt: string;
+};
 
 export type Governorate = {
   id: string;
@@ -100,6 +108,7 @@ export type Order = {
   customerAddress: string;
   zoning: string;
   governorateId: string;
+  adTypeName: string;
   status: OrderStatus;
   items: OrderItem[];
   paymentMethod: PaymentMethod;

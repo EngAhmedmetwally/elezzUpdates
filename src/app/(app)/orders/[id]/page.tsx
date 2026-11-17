@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/status-badge";
-import { Printer, Search, Edit, History, Share2, Loader2, MessageSquare, Phone, Facebook, MapPin, Truck } from "lucide-react";
+import { Printer, Search, Edit, History, Share2, Loader2, MessageSquare, Phone, Facebook, MapPin, Truck, Megaphone } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import type { Order, OrderStatus, StatusHistoryItem, User, ReceiptSettings, OrderStatusConfig, OrderItem } from "@/lib/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -269,6 +269,13 @@ export default function OrderDetailsPage() {
                             <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'المنطقة (Zoning)' : 'Zone'}</label>
                             <p className="inline-block px-4 py-1.5 bg-primary text-primary-foreground rounded-full text-sm font-bold shadow-sm">
                                 {order.zoning}
+                            </p>
+                        </div>
+                        <div className="space-y-1 text-start">
+                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'مصدر الطلب' : 'Ad Source'}</label>
+                            <p className="flex items-center gap-2 text-base font-bold text-orange-600">
+                                <Megaphone className="h-4 w-4" />
+                                {order.adTypeName || '-'}
                             </p>
                         </div>
                         <div className="space-y-1 text-start">

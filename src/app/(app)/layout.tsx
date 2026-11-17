@@ -31,6 +31,7 @@ import {
   CircleDollarSign,
   MessageSquare,
   Map,
+  Megaphone,
 } from "lucide-react";
 import { Logo } from "@/components/icons/logo";
 import Link from "next/link";
@@ -49,6 +50,7 @@ const navItems = [
   { href: "/products", icon: ShoppingBag, label: "Products", arLabel: "المنتجات", id: "products" },
   { href: "/users", icon: Users, label: "Users", arLabel: "المستخدمون", id: "users" },
   { href: "/governorates", icon: Map, label: "Governorates", arLabel: "المحافظات", id: "governorates" },
+  { href: "/ad-types", icon: Megaphone, label: "Ad Types", arLabel: "أنواع الإعلانات", id: "adTypes" },
   { href: "/shipping", icon: Truck, label: "Shipping", arLabel: "الشحن", id: "shipping" },
   { href: "/on-hold-orders", icon: Clock, label: "On Hold Orders", arLabel: "الطلبات المعلقة", id: "onHoldOrders" },
   { href: "/commissions", icon: BadgePercent, label: "Commissions", arLabel: "العمولات", id: "commissions" },
@@ -67,6 +69,7 @@ const navItems = [
       { href: "/reports/products", label: "Products", arLabel: "المنتجات", id: "products" },
       { href: "/reports/staff", label: "Staff", arLabel: "الموظفون", id: "staff" },
       { href: "/reports/daily", label: "Daily", arLabel: "اليومية", id: "daily" },
+      { href: "/reports/ad-types", label: "Ad Performance", arLabel: "أداء الإعلانات", id: "adTypes" },
       { href: "/reports/courier-collection", label: "Courier Collection", arLabel: "تحصيل المناديب", id: "courierCollection" },
       { href: "/reports/shipping", label: "Shipping", arLabel: "الشحن", id: "shipping" },
       { href: "/reports/preparation-time", label: "Preparation Time", arLabel: "وقت التجهيز", id: "preparationTime" },

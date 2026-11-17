@@ -16,10 +16,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { PlusCircle, Trash2, ChevronDown } from "lucide-react";
+import { PlusCircle, Trash2, ChevronDown, Megaphone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/components/language-provider";
-import type { Customer, Product, OrderItem, ShippingZone, AppSettings, Order, OrderEditHistoryItem, Governorate } from "@/lib/types";
+import type { Customer, Product, OrderItem, ShippingZone, AppSettings, Order, OrderEditHistoryItem, Governorate, AdType } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn, formatCurrency } from "@/lib/utils";
 import { useDatabase, useUser } from "@/firebase";
@@ -41,6 +41,7 @@ const orderFormSchema = z.object({
   customerAddress: z.string().min(1, "العنوان بالتفصيل مطلوب"),
   governorateId: z.string().min(1, "المحافظة مطلوبة"),
   zoning: z.string().min(1, "المنطقة مطلوبة"),
+  adTypeName: z.string().min(1, "نوع الإعلان مطلوب"),
   paymentMethod: z.enum(["نقدي عند الاستلام", "انستا باى", "فودافون كاش", "اورانج كاش"], {
       required_error: "طريقة الدفع مطلوبة",
   }),
@@ -79,6 +80,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
   const [activeProductSearchIndex, setActiveProductIndex] = React.useState<number | null>(null);
 
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+  const { data: adTypes } = useRealtimeCachedCollection<AdType>('ad-types');
   const { data: customers } = useRealtimeCachedCollection<Customer & {id: string}>('customers');
   const { data: allProducts } = useRealtimeCachedCollection<Product>('products');
   const { data: shippingZones, isLoading: isLoadingZones } = useRealtimeCachedCollection<ShippingZone>('shipping-zones');
@@ -104,6 +106,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
       customerAddress: "",
       governorateId: user?.governorateId !== 'all' ? user?.governorateId : "alex",
       zoning: "",
+      adTypeName: "",
       paymentMethod: "نقدي عند الاستلام",
       shippingCost: 0,
       notes: "",
@@ -127,6 +130,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
             customerAddress: orderToEdit.customerAddress,
             governorateId: orderToEdit.governorateId,
             zoning: orderToEdit.zoning,
+            adTypeName: orderToEdit.adTypeName || "",
             paymentMethod: orderToEdit.paymentMethod || "نقدي عند الاستلام",
             shippingCost: orderToEdit.shippingCost || 0,
             notes: orderToEdit.notes || "",
@@ -267,6 +271,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                 customerAddress: data.customerAddress,
                 governorateId: data.governorateId,
                 zoning: data.zoning,
+                adTypeName: data.adTypeName,
                 paymentMethod: data.paymentMethod,
                 items: data.items,
                 shippingCost: data.shippingCost || 0,
@@ -492,6 +497,26 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                         </Select>
                         )}
                         <FormMessage />
+                        </FormItem>
+                    )}/>
+                    <FormField control={form.control} name="adTypeName" render={({ field }) => (
+                        <FormItem>
+                            <FormLabel className="dark:text-yellow-400">
+                                <div className="flex items-center gap-2">
+                                    <Megaphone className="h-4 w-4" />
+                                    {language === 'ar' ? 'نوع الإعلان (المصدر)' : 'Ad Source'}
+                                    <span className="text-destructive ms-1">*</span>
+                                </div>
+                            </FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl>
+                                    <SelectTrigger><SelectValue placeholder={language === 'ar' ? 'اختر مصدر الطلب' : 'Select source'} /></SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                    {adTypes.map(type => <SelectItem key={type.id} value={type.name}>{type.name}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            <FormMessage />
                         </FormItem>
                     )}/>
                      <FormField

@@ -56,6 +56,7 @@ const reportPermissionsSchema = z.object({
   preparationTime: permissionsSchema.pick({ view: true }),
   cancelled: permissionsSchema.pick({ view: true }),
   adjustments: permissionsSchema.pick({ view: true }),
+  adTypes: permissionsSchema.pick({ view: true }),
 });
 
 
@@ -75,6 +76,7 @@ const getUserFormSchema = (isEditMode: boolean) => z.object({
     products: permissionsSchema,
     users: permissionsSchema,
     shipping: permissionsSchema,
+    adTypes: permissionsSchema,
     onHoldOrders: permissionsSchema.pick({ view: true }),
     commissions: permissionsSchema.pick({ view: true, edit: true }),
     adjustments: permissionsSchema,
@@ -110,6 +112,7 @@ const screensConfig = [
   { id: 'customers', name: 'Customers', arName: 'العملاء', perms: ['view'] },
   { id: 'products', name: 'Products', arName: 'المنتجات', perms: ['view', 'add', 'edit', 'delete'] },
   { id: 'users', name: 'Users', arName: 'المستخدمون', perms: ['view', 'add', 'edit', 'delete'] },
+  { id: 'adTypes', name: 'Ad Types', arName: 'أنواع الإعلانات', perms: ['view', 'add', 'edit', 'delete'] },
   { id: 'shipping', name: 'Shipping', arName: 'الشحن', perms: ['view', 'add', 'edit', 'delete'] },
   { id: 'onHoldOrders', name: 'On Hold Orders', arName: 'الطلبات المعلقة', perms: ['view'] },
   { id: 'commissions', name: 'Commissions', arName: 'العمولات', perms: ['view', 'edit'] },
@@ -124,6 +127,7 @@ const reportScreensConfig = [
     { id: 'products', name: 'Products', arName: 'المنتجات' },
     { id: 'staff', name: 'Staff', arName: 'الموظفون' },
     { id: 'daily', name: 'Daily', arName: 'اليومي' },
+    { id: 'adTypes', name: 'Ad Performance', arName: 'أداء الإعلانات' },
     { id: 'courierCollection', name: 'Courier Collection', arName: 'تحصيل المناديب' },
     { id: 'shipping', name: 'Shipping', arName: 'الشحن' },
     { id: 'preparationTime', name: 'Preparation Time', arName: 'وقت التجهيز' },
@@ -153,12 +157,14 @@ const defaultPermissions: Permissions = {
     customers: { view: true },
     products: { view: true, add: true, edit: true, delete: false },
     users: { view: false, add: false, edit: false, delete: false },
+    adTypes: { view: true, add: true, edit: true, delete: false },
     shipping: { view: true, add: true, edit: true, delete: false },
     onHoldOrders: { view: true },
     commissions: { view: true, edit: true },
     adjustments: { view: true, add: true, edit: true, delete: false },
     whatsapp: { view: false, edit: false },
     settings: { view: false, edit: false },
+    governorates: { view: false, add: false, edit: false, delete: false },
     reports: {
         commissions: { view: true },
         adjustments: { view: true },
@@ -169,6 +175,7 @@ const defaultPermissions: Permissions = {
         shipping: { view: true },
         preparationTime: { view: true },
         cancelled: { view: true },
+        adTypes: { view: true },
     },
 };
 

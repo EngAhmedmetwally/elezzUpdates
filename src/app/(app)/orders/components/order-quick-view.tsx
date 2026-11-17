@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Printer, Share2, Loader2, MessageSquare, History, Edit, Truck, Phone, Facebook, MapPin } from "lucide-react";
+import { Printer, Share2, Loader2, MessageSquare, History, Edit, Truck, Phone, Facebook, MapPin, Megaphone } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrderEditHistory } from "./order-edit-history";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -216,7 +216,7 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
             </h2>
             <p className="text-sm text-muted-foreground">{format(new Date(order.createdAt), "PPP p")}</p>
         </div>
-        <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8">✕</Button>
+        <Button variant="ghost" size="icon" onClose={onClose} className="h-8 w-8">✕</Button>
       </div>
 
       <ScrollArea className="flex-1">
@@ -277,6 +277,13 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
                                 <p className="text-xs text-muted-foreground">{language === 'ar' ? 'المنطقة' : 'Zoning'}</p>
                                 <p className="inline-block px-3 py-1 bg-primary text-primary-foreground rounded-full text-xs font-bold">
                                     {order.zoning}
+                                </p>
+                            </div>
+                            <div className="space-y-1 text-start">
+                                <p className="text-xs text-muted-foreground">{language === 'ar' ? 'مصدر الطلب' : 'Ad Source'}</p>
+                                <p className="flex items-center gap-2 font-bold text-orange-600">
+                                    <Megaphone className="h-4 w-4" />
+                                    {order.adTypeName || '-'}
                                 </p>
                             </div>
                             <div className="space-y-1 text-start">
