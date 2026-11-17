@@ -3,7 +3,7 @@
 
 import * as React from "react";
 import { useLanguage } from "@/components/language-provider";
-import type { Order, OrderStatus, StatusHistoryItem, User, ReceiptSettings, OrderStatusConfig, OrderItem } from "@/lib/types";
+import type { Order, OrderStatus, StatusHistoryItem, User, ReceiptSettings, OrderStatusConfig, OrderItem, Governorate } from "@/lib/types";
 import { useDatabase, useUser as useAuthUser } from "@/firebase";
 import { ref, runTransaction, get, push, child } from "firebase/database";
 import { useCachedDoc } from "@/hooks/use-cached-doc";
@@ -76,6 +76,7 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
   const { user: authUser } = useAuthUser();
   const { data: order, isLoading: isLoadingOrder, refetch } = useCachedDoc<Order>('orders', orderId);
   const { data: users } = useRealtimeCachedCollection<User>('users');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   const { data: orderStatuses } = useRealtimeCachedCollection<OrderStatusConfig>('order-statuses');
   const { data: receiptSettingsCollection } = useRealtimeCachedCollection<ReceiptSettings>('receipt-settings');
 
@@ -93,6 +94,13 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
   const couriers = React.useMemo(() => users?.filter(u => u.role === 'Courier' && u.status === 'نشط') || [], [users]);
   const canEditStatus = (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin';
   const receiptSettings = receiptSettingsCollection?.[0] || null;
+
+  const currentBranchName = React.useMemo(() => {
+    if (!authUser) return "";
+    if (authUser.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
+    const gov = governorates?.find(g => g.id === authUser.governorateId);
+    return gov?.name || authUser.governorateId || "";
+  }, [authUser, governorates, language]);
 
   const availableStatuses = React.useMemo(() => {
     if (!order || !canEditStatus || !orderStatuses?.length) return [];
@@ -214,7 +222,12 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
                 #{order.id}
                 <StatusBadge status={order.status} className="ms-2" />
             </h2>
-            <p className="text-sm text-muted-foreground">{format(new Date(order.createdAt), "PPP p")}</p>
+            <div className="flex flex-col mt-1">
+                <p className="text-sm text-muted-foreground">{format(new Date(order.createdAt), "PPP p")}</p>
+                <p className="text-xs font-medium text-primary mt-0.5">
+                   {language === 'ar' ? 'الفرع:' : 'Branch:'} {currentBranchName}
+                </p>
+            </div>
         </div>
         <Button variant="ghost" size="icon" onClose={onClose} className="h-8 w-8">✕</Button>
       </div>

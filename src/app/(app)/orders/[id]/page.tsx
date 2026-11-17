@@ -10,7 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/status-badge";
 import { Printer, Search, Edit, History, Share2, Loader2, MessageSquare, Phone, Facebook, MapPin, Truck, Megaphone } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
-import type { Order, OrderStatus, StatusHistoryItem, User, ReceiptSettings, OrderStatusConfig, OrderItem } from "@/lib/types";
+import type { Order, OrderStatus, StatusHistoryItem, User, ReceiptSettings, OrderStatusConfig, OrderItem, Governorate } from "@/lib/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
@@ -84,6 +84,7 @@ export default function OrderDetailsPage() {
   
   const { data: order, isLoading: isLoadingOrder, refetch } = useCachedDoc<Order>( 'orders', id );
   const { data: users } = useRealtimeCachedCollection<User>('users');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   const { data: receiptSettingsCollection } = useRealtimeCachedCollection<ReceiptSettings>('receipt-settings');
   const { data: orderStatuses } = useRealtimeCachedCollection<OrderStatusConfig>('order-statuses');
 
@@ -100,6 +101,13 @@ export default function OrderDetailsPage() {
   const receiptSettings = receiptSettingsCollection?.[0] || null;
   const couriers = React.useMemo(() => users?.filter(u => u.role === 'Courier' && u.status === 'نشط') || [], [users]);
   const canEditStatus = (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin';
+
+  const currentBranchName = React.useMemo(() => {
+    if (!authUser) return "";
+    if (authUser.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
+    const gov = governorates?.find(g => g.id === authUser.governorateId);
+    return gov?.name || authUser.governorateId || "";
+  }, [authUser, governorates, language]);
   
   const availableStatuses = React.useMemo(() => {
     if (!order || !canEditStatus || !orderStatuses?.length) return [];
@@ -210,7 +218,16 @@ export default function OrderDetailsPage() {
   return (
     <>
       <div className="print-hidden space-y-8">
-        <PageHeader title={`${language === 'ar' ? 'طلب' : 'Order'} ${order.id}`} />
+        <PageHeader 
+          title={
+            <div className="flex flex-col">
+              <span>{`${language === 'ar' ? 'طلب' : 'Order'} ${order.id}`}</span>
+              <span className="text-xs font-normal text-muted-foreground mt-1">
+                {language === 'ar' ? 'الفرع:' : 'Branch:'} {currentBranchName}
+              </span>
+            </div>
+          } 
+        />
 
         <PendingOrdersList />
 
