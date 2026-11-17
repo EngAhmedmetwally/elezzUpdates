@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { DollarSign, Package, Users, BarChart, Filter, RefreshCw } from "lucide-react";
+import { DollarSign, Package, Users, BarChart, Filter, RefreshCw, MapPin } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { SalesChart } from "@/components/dashboard/sales-chart";
@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDatabase, useMemoFirebase, useUser } from "@/firebase";
 import { ref, query, orderByChild, startAt, endAt } from "firebase/database";
 import { startOfMonth, endOfMonth } from "date-fns";
@@ -45,6 +46,9 @@ export default function DashboardPage() {
   const [selectedStatuses, setSelectedStatuses] = React.useState<Set<OrderStatus>>(
       new Set(allPossibleStatuses.filter(s => s !== 'ملغي'))
   );
+
+  // Governorate Filter State
+  const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
 
   const dashboardQuery = useMemoFirebase(() => {
     if (!database || !fromDate || !toDate) return null;
@@ -65,9 +69,16 @@ export default function DashboardPage() {
 
   const { data: rawCachedOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', dashboardQuery);
   const { data: users, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
-  useRealtimeCachedCollection<Governorate>('governorates');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
 
-  // Filter based on governorate and date range
+  // Handle Initial User Governorate Restriction
+  React.useEffect(() => {
+    if (user && user.governorateId && user.governorateId !== 'all') {
+      setSelectedGovId(user.governorateId);
+    }
+  }, [user]);
+
+  // Filter based on governorate, status, and date range
   const filteredOrders = React.useMemo(() => {
     if (!rawCachedOrders || !user || !fromDate || !toDate) return [];
     
@@ -82,9 +93,12 @@ export default function DashboardPage() {
 
     const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
     
-    // Governorate visibility filter
+    // Governorate visibility filter (Security)
     if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
         result = result.filter(order => order.governorateId === user.governorateId);
+    } else if (selectedGovId !== 'all') {
+        // Dashboard Filter (UI)
+        result = result.filter(order => order.governorateId === selectedGovId);
     }
 
     const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
@@ -97,8 +111,8 @@ export default function DashboardPage() {
          }
     }
     
-    return result.sort((a, b) => a.createdAt.localeCompare(a.createdAt));
-  }, [rawCachedOrders, user, fromDate, toDate]);
+    return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [rawCachedOrders, user, fromDate, toDate, selectedGovId]);
 
   const toggleStatus = (status: OrderStatus) => {
     const newSet = new Set(selectedStatuses);
@@ -197,58 +211,87 @@ export default function DashboardPage() {
     );
   }
 
+  const isGovFilterDisabled = user?.governorateId && user.governorateId !== 'all';
+
   return (
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'متابعه الاعمال' : 'Business Overview'} showBackButton={false} />
 
       <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة / الفرع' : 'Governorate / Branch'}</span>
+           </div>
+           <Select 
+              value={selectedGovId} 
+              onValueChange={setSelectedGovId}
+              disabled={isGovFilterDisabled}
+           >
+              <SelectTrigger>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
         <div className="w-full sm:w-auto">
+            <div className="mb-1 h-4" /> {/* Spacer to align with Select */}
             <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
         </div>
         <div className="w-full sm:w-auto">
+            <div className="mb-1 h-4" /> {/* Spacer */}
             <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
         </div>
         
-        <Popover>
-            <PopoverTrigger asChild>
-                <Button variant="outline" className="h-10 border-dashed">
-                    <Filter className="me-2 h-4 w-4" />
-                    {language === 'ar' ? 'فلتر الحالات' : 'Status Filter'}
-                    {selectedStatuses.size < allPossibleStatuses.length && (
-                        <span className="ms-2 bg-primary text-primary-foreground rounded-full w-5 h-5 text-[10px] flex items-center justify-center">
-                            {selectedStatuses.size}
-                        </span>
-                    )}
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-64 p-4" align="start">
-                <div className="space-y-4 text-start">
-                    <div className="flex items-center justify-between">
-                        <h4 className="font-medium text-sm">{language === 'ar' ? 'اختر الحالات' : 'Select statuses'}</h4>
-                        <div className="flex gap-2">
-                            <Button variant="link" className="h-auto p-0 text-[10px]" onClick={selectAllStatuses}>
-                                {language === 'ar' ? 'الكل' : 'All'}
-                            </Button>
-                            <Button variant="link" className="h-auto p-0 text-[10px] text-destructive" onClick={deselectAllStatuses}>
-                                {language === 'ar' ? 'إلغاء' : 'None'}
-                            </Button>
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2">
-                        {allPossibleStatuses.map((s) => (
-                            <div key={s} className="flex items-center space-x-2 rtl:space-x-reverse p-1 rounded hover:bg-muted/50 transition-colors">
-                                <Checkbox id={`s-${s}`} checked={selectedStatuses.has(s)} onCheckedChange={() => toggleStatus(s)}/>
-                                <Label htmlFor={`s-${s}`} className="text-xs flex-1 cursor-pointer">{s}</Label>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </PopoverContent>
-        </Popover>
+        <div className="flex flex-wrap items-end gap-4">
+          <Popover>
+              <PopoverTrigger asChild>
+                  <Button variant="outline" className="h-10 border-dashed">
+                      <Filter className="me-2 h-4 w-4" />
+                      {language === 'ar' ? 'فلتر الحالات' : 'Status Filter'}
+                      {selectedStatuses.size < allPossibleStatuses.length && (
+                          <span className="ms-2 bg-primary text-primary-foreground rounded-full w-5 h-5 text-[10px] flex items-center justify-center">
+                              {selectedStatuses.size}
+                          </span>
+                      )}
+                  </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-64 p-4" align="start">
+                  <div className="space-y-4 text-start">
+                      <div className="flex items-center justify-between">
+                          <h4 className="font-medium text-sm">{language === 'ar' ? 'اختر الحالات' : 'Select statuses'}</h4>
+                          <div className="flex gap-2">
+                              <Button variant="link" className="h-auto p-0 text-[10px]" onClick={selectAllStatuses}>
+                                  {language === 'ar' ? 'الكل' : 'All'}
+                              </Button>
+                              <Button variant="link" className="h-auto p-0 text-[10px] text-destructive" onClick={deselectAllStatuses}>
+                                  {language === 'ar' ? 'إلغاء' : 'None'}
+                              </Button>
+                          </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2">
+                          {allPossibleStatuses.map((s) => (
+                              <div key={s} className="flex items-center space-x-2 rtl:space-x-reverse p-1 rounded hover:bg-muted/50 transition-colors">
+                                  <Checkbox id={`s-${s}`} checked={selectedStatuses.has(s)} onCheckedChange={() => toggleStatus(s)}/>
+                                  <Label htmlFor={`s-${s}`} className="text-xs flex-1 cursor-pointer">{s}</Label>
+                              </div>
+                          ))}
+                      </div>
+                  </div>
+              </PopoverContent>
+          </Popover>
 
-        <Button variant="ghost" size="icon" onClick={() => { setFromDate(startOfMonth(new Date())); setToDate(endOfMonth(new Date())); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
-            <RefreshCw className="h-4 w-4" />
-        </Button>
+          <Button variant="ghost" size="icon" onClick={() => { setFromDate(startOfMonth(new Date())); setToDate(endOfMonth(new Date())); setSelectedGovId(user?.governorateId || 'all'); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
+              <RefreshCw className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
