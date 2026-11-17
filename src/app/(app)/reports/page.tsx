@@ -9,33 +9,52 @@ import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker";
 import { CommissionChart } from "./components/commission-chart";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { User, Commission } from "@/lib/types";
+import type { User, Commission, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/utils";
 import { subDays } from "date-fns";
+import { useUser } from "@/firebase";
+import { MapPin } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function ReportsPage() {
     const { language } = useLanguage();
+    const { user: authUser } = useUser();
+    const isSuperAdmin = authUser?.email === 'emergency.admin@elezz.com';
+
     // Default to last 7 days
-    const [fromDate, setFromDate] = React.useState<Date | undefined>(
-        subDays(new Date(), 7)
-    );
+    const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
     const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+    const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
 
     const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
     const { data: commissionsData, isLoading: isLoadingCommissions } = useRealtimeCachedCollection<Commission>('commissions');
+    const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
+    React.useEffect(() => {
+        if (authUser && authUser.governorateId && !isSuperAdmin && authUser.governorateId !== 'all') {
+            setSelectedGovId(authUser.governorateId);
+        }
+    }, [authUser, isSuperAdmin]);
 
     const { reportData, totalCommissions } = React.useMemo(() => {
-        if (!commissionsData) return { reportData: [], totalCommissions: 0 };
+        if (!commissionsData || !usersData) return { reportData: [], totalCommissions: 0 };
 
         const from = fromDate ? new Date(fromDate).setHours(0, 0, 0, 0) : 0;
         const to = toDate ? new Date(toDate).setHours(23, 59, 59, 999) : Infinity;
 
-        // 1. Filter commissions by date range first
+        const userMap = new Map(usersData.map(u => [u.id, u]));
+
+        // 1. Filter commissions by date range and earner's governorate
         const filteredCommissions = commissionsData.filter(c => {
             if (!c.calculationDate) return false;
             const cTime = new Date(c.calculationDate).getTime();
-            return cTime >= from && cTime <= to;
+            const inRange = cTime >= from && cTime <= to;
+            if (!inRange) return false;
+
+            const earner = userMap.get(c.userId);
+            const earnerGov = earner?.governorateId || "alex";
+            return selectedGovId === 'all' || earnerGov === selectedGovId;
         });
 
         const totalInPeriod = filteredCommissions.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
@@ -47,9 +66,6 @@ export default function ReportsPage() {
             earnersMap.set(c.userId, current + (Number(c.amount) || 0));
         });
 
-        // 3. Create display data by matching IDs with user names
-        const userMap = new Map(usersData?.map(u => [u.id, u]) || []);
-        
         const data = Array.from(earnersMap.entries()).map(([userId, amount]) => {
             const user = userMap.get(userId);
             let name = user?.name || (userId === 'emergency-admin' ? (language === 'ar' ? 'مسؤول الطوارئ' : 'Emergency Admin') : (language === 'ar' ? 'موظف غير معروف' : 'Unknown User'));
@@ -62,19 +78,17 @@ export default function ReportsPage() {
         }).sort((a, b) => b.commissions - a.commissions);
 
         return { reportData: data, totalCommissions: totalInPeriod };
-    }, [usersData, commissionsData, fromDate, toDate, language]);
+    }, [usersData, commissionsData, fromDate, toDate, language, selectedGovId]);
 
     const chartData = reportData.map(d => ({ moderator: d.name, totalCommission: d.commissions }));
     const isLoading = isLoadingUsers || isLoadingCommissions;
+    const isGovFilterDisabled = !isSuperAdmin;
 
     if (isLoading) {
       return (
         <div className="space-y-8">
           <PageHeader title={language === 'ar' ? 'تقارير العمولات' : 'Commission Reports'} />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Skeleton className="h-24 w-full" />
-          </div>
-          <Skeleton className="h-[300px] w-full" />
+          <Skeleton className="h-10 w-full max-w-sm" />
           <Skeleton className="h-[400px] w-full" />
         </div>
       )
@@ -84,13 +98,34 @@ export default function ReportsPage() {
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'تقارير العمولات' : 'Commission Reports'} />
       
-      <div className="flex flex-col sm:flex-row items-center gap-4 mb-4">
-          <div className="flex-1 w-full">
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
             <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From Date'} />
-          </div>
-          <div className="flex-1 w-full">
+        </div>
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
             <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To Date'} />
-          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

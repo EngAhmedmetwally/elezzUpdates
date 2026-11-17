@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -7,68 +8,56 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { Order, User } from "@/lib/types";
+import type { Order, User, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StaffPerformanceChart } from "../components/staff-performance-chart";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrency } from "@/lib/utils";
 import { subDays } from "date-fns";
-
-function ShippingReportSkeleton() {
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <Skeleton className="h-10 w-full sm:w-48" />
-        <Skeleton className="h-10 w-full sm:w-48" />
-      </div>
-      <Skeleton className="h-24 w-1/3" />
-      <Skeleton className="h-[350px] w-full" />
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-48" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+import { useUser } from "@/firebase";
+import { MapPin } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function ShippingReportPage() {
   const { language } = useLanguage();
-  // Default to last 7 days
-  const [fromDate, setFromDate] = React.useState<Date | undefined>(
-    subDays(new Date(), 7)
-  );
-  const [toDate, setToDate] = React.useState<Date | undefined>(
-    new Date()
-  );
+  const { user } = useUser();
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
+
+  const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
+  const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+  const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
   
   const { data: allOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders');
-  const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
+  React.useEffect(() => {
+    if (user && user.governorateId && !isSuperAdmin && user.governorateId !== 'all') {
+        setSelectedGovId(user.governorateId);
+    }
+  }, [user, isSuperAdmin]);
 
   const filteredOrders = React.useMemo(() => {
     if (!allOrders || !fromDate || !toDate) return [];
     const from = fromDate.getTime();
-    const to = toDate.getTime();
+    const to = toDate.getTime() + (24 * 60 * 60 * 1000);
+
     return allOrders.filter(order => {
         if (!order.createdAt) return false;
+        
+        // Governorate Filter
+        const orderGov = order.governorateId || "alex";
+        if (selectedGovId !== 'all' && orderGov !== selectedGovId) return false;
+
         const orderDate = new Date(order.createdAt).getTime();
         return orderDate >= from && orderDate <= to;
     });
-  }, [allOrders, fromDate, toDate]);
+  }, [allOrders, fromDate, toDate, selectedGovId]);
 
   const revenueOrders = React.useMemo(() => {
-    if (!filteredOrders) return [];
     return filteredOrders.filter(order => order.status !== 'ملغي');
   }, [filteredOrders]);
 
   const performanceOrders = React.useMemo(() => {
-    if (!filteredOrders) return [];
     return filteredOrders.filter(order => order.status === "مكتمل"); 
   }, [filteredOrders]);
 
@@ -100,13 +89,15 @@ export default function ShippingReportPage() {
   }, [performanceOrders]);
 
   const topZonesChartData = zonePerformance.slice(0, 10).map(z => ({ name: z.name, value: z.value }));
-  const isLoading = isLoadingOrders || isLoadingUsers;
+  const isLoading = isLoadingOrders;
+  const isGovFilterDisabled = !isSuperAdmin;
 
   if (isLoading) {
     return (
-      <div>
+      <div className="space-y-8 p-4 md:p-0">
         <PageHeader title={language === 'ar' ? 'تقرير الشحن' : 'Shipping Report'} />
-        <ShippingReportSkeleton />
+        <Skeleton className="h-10 w-full max-w-sm" />
+        <Skeleton className="h-[400px] w-full" />
       </div>
     );
   }
@@ -115,9 +106,34 @@ export default function ShippingReportPage() {
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'تقرير الشحن' : 'Shipping Report'} />
       
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
-        <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+        </div>
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+        </div>
       </div>
 
         <Card>
@@ -130,38 +146,19 @@ export default function ShippingReportPage() {
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle>{language === 'ar' ? 'أعلى المناطق من حيث إيراد الشحن' : 'Top Zones by Shipping Revenue'}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <StaffPerformanceChart 
-                data={topZonesByRevenueChartData} 
-                barLabel={language === 'ar' ? 'الإيراد' : 'Revenue'}
-                formatter={(value) => formatCurrency(value, language)}
-                layout="columns"
-            />
-          </CardContent>
+          <CardHeader><CardTitle>{language === 'ar' ? 'أعلى المناطق من حيث إيراد الشحن' : 'Top Zones by Shipping Revenue'}</CardTitle></CardHeader>
+          <CardContent><StaffPerformanceChart data={topZonesByRevenueChartData} barLabel={language === 'ar' ? 'الإيراد' : 'Revenue'} formatter={(value) => formatCurrency(value, language)} layout="columns"/></CardContent>
         </Card>
 
         <Card>
-            <CardHeader>
-            <CardTitle>{language === 'ar' ? 'ملخص إيرادات الشحن لكل منطقة' : 'Shipping Revenue per Zone Summary'}</CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle>{language === 'ar' ? 'ملخص إيرادات الشحن لكل منطقة' : 'Shipping Revenue per Zone Summary'}</CardTitle></CardHeader>
             <CardContent>
             <div className="overflow-x-auto">
                 <Table>
-                    <TableHeader>
-                    <TableRow>
-                        <TableHead className="text-start">{language === 'ar' ? 'المنطقة' : 'Zone'}</TableHead>
-                        <TableHead className="text-end">{language === 'ar' ? 'إجمالي الإيرادات' : 'Total Revenue'}</TableHead>
-                    </TableRow>
-                    </TableHeader>
+                    <TableHeader><TableRow><TableHead className="text-start">{language === 'ar' ? 'المنطقة' : 'Zone'}</TableHead><TableHead className="text-end">{language === 'ar' ? 'إجمالي الإيرادات' : 'Total Revenue'}</TableHead></TableRow></TableHeader>
                     <TableBody>
                     {zoneShippingRevenue.map((row) => (
-                        <TableRow key={row.name}>
-                        <TableCell className="font-medium text-start">{row.name}</TableCell>
-                        <TableCell className="text-end">{formatCurrency(row.value, language)}</TableCell>
-                        </TableRow>
+                        <TableRow key={row.name}><TableCell className="font-medium text-start">{row.name}</TableCell><TableCell className="text-end">{formatCurrency(row.value, language)}</TableCell></TableRow>
                     ))}
                     </TableBody>
                 </Table>
@@ -172,16 +169,8 @@ export default function ShippingReportPage() {
       <Separator className="my-8" />
 
         <Card>
-          <CardHeader>
-            <CardTitle>{language === 'ar' ? 'أفضل المناطق أداءً (طلبات مكتملة)' : 'Top Performing Zones (Completed)'}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <StaffPerformanceChart 
-              data={topZonesChartData} 
-              barLabel={language === 'ar' ? 'الطلبات' : 'Orders'}
-              layout="columns"
-            />
-          </CardContent>
+          <CardHeader><CardTitle>{language === 'ar' ? 'أفضل المناطق أداءً (طلبات مكتملة)' : 'Top Performing Zones (Completed)'}</CardTitle></CardHeader>
+          <CardContent><StaffPerformanceChart data={topZonesChartData} barLabel={language === 'ar' ? 'الطلبات' : 'Orders'} layout="columns"/></CardContent>
         </Card>
     </div>
   );

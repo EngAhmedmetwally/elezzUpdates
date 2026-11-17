@@ -8,60 +8,35 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { Order, User, PaymentMethod } from "@/lib/types";
+import type { Order, User, PaymentMethod, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StaffPerformanceChart } from "../components/staff-performance-chart";
 import { format, subDays } from "date-fns";
 import { formatCurrency } from "@/lib/utils";
 import { KpiCard } from "@/components/dashboard/kpi-card";
-import { DollarSign, Package, Clock, Wallet } from "lucide-react";
-
-const paymentMethods: PaymentMethod[] = ["نقدي عند الاستلام", "انستا باى", "فودافون كاش", "اورانج كاش"];
-
-function DailyReportSkeleton() {
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <Skeleton className="h-10 w-full sm:w-48" />
-        <Skeleton className="h-10 w-full sm:w-48" />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-28 w-full" />
-      </div>
-      <Skeleton className="h-[350px] w-full" />
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-48" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+import { DollarSign, Package, Clock, Wallet, MapPin } from "lucide-react";
+import { useUser } from "@/firebase";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function DailyRevenueReportPage() {
   const { language } = useLanguage();
+  const { user } = useUser();
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
   
   // Default to last 7 days
-  const [fromDate, setFromDate] = React.useState<Date | undefined>(
-    subDays(new Date(), 7)
-  );
-  const [toDate, setToDate] = React.useState<Date | undefined>(
-    new Date()
-  );
+  const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
+  const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+  const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
   
   const { data: allOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders');
   const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
-  const isLoading = isLoadingOrders || isLoadingUsers;
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
+  React.useEffect(() => {
+    if (user && user.governorateId && !isSuperAdmin && user.governorateId !== 'all') {
+        setSelectedGovId(user.governorateId);
+    }
+  }, [user, isSuperAdmin]);
 
   const { revenueOrders, onHoldOrdersInRange } = React.useMemo(() => {
     if (!allOrders || !fromDate || !toDate) return { revenueOrders: [], onHoldOrdersInRange: [] };
@@ -73,8 +48,13 @@ export default function DailyRevenueReportPage() {
 
     for (const order of allOrders) {
       if (!order.createdAt) continue;
-      const orderDate = new Date(order.createdAt).getTime();
-      if (orderDate >= from && orderDate <= to) {
+      
+      // Governorate Filter
+      const orderGov = order.governorateId || "alex";
+      if (selectedGovId !== 'all' && orderGov !== selectedGovId) continue;
+
+      const orderTime = new Date(order.createdAt).getTime();
+      if (orderTime >= from && orderTime <= to) {
         if (order.status === 'معلق') {
           onHold.push(order);
         } else if (order.status !== 'ملغي') {
@@ -83,7 +63,7 @@ export default function DailyRevenueReportPage() {
       }
     }
     return { revenueOrders: revenue, onHoldOrdersInRange: onHold };
-  }, [allOrders, fromDate, toDate]);
+  }, [allOrders, fromDate, toDate, selectedGovId]);
 
   // KPIs
   const totalRevenue = revenueOrders.reduce((acc, order) => acc + (order.total || 0), 0);
@@ -127,16 +107,17 @@ export default function DailyRevenueReportPage() {
      const moderatorMap = new Map<string, { name: string, totalRevenue: number, totalOrders: number, totalRevenueWithoutShipping: number, totalOnHoldValue: number, onHoldOrdersCount: number }>();
      
      usersData.forEach(user => {
+         // Filter staff by governorate
+         const userGov = user.governorateId || "alex";
+         if (selectedGovId !== 'all' && userGov !== selectedGovId) return;
+
          if (user.role === 'Moderator' || user.role === 'Admin') {
             moderatorMap.set(user.id, { name: user.name, totalRevenue: 0, totalOrders: 0, totalRevenueWithoutShipping: 0, totalOnHoldValue: 0, onHoldOrdersCount: 0 });
          }
      });
 
      revenueOrders.forEach(order => {
-        if (order.moderatorId) {
-            if (!moderatorMap.has(order.moderatorId)) {
-                moderatorMap.set(order.moderatorId, { name: order.moderatorName || 'Unknown', totalRevenue: 0, totalOrders: 0, totalRevenueWithoutShipping: 0, totalOnHoldValue: 0, onHoldOrdersCount: 0 });
-            }
+        if (order.moderatorId && moderatorMap.has(order.moderatorId)) {
             const moderator = moderatorMap.get(order.moderatorId)!;
             moderator.totalOrders += 1;
             moderator.totalRevenue += Number(order.total) || 0;
@@ -145,10 +126,7 @@ export default function DailyRevenueReportPage() {
      });
      
     onHoldOrdersInRange.forEach(order => {
-        if (order.moderatorId) {
-            if (!moderatorMap.has(order.moderatorId)) {
-                moderatorMap.set(order.moderatorId, { name: order.moderatorName || 'Unknown', totalRevenue: 0, totalOrders: 0, totalRevenueWithoutShipping: 0, totalOnHoldValue: 0, onHoldOrdersCount: 0 });
-            }
+        if (order.moderatorId && moderatorMap.has(order.moderatorId)) {
             const moderator = moderatorMap.get(order.moderatorId)!;
             moderator.onHoldOrdersCount += 1;
             moderator.totalOnHoldValue += Number(order.total) || 0;
@@ -158,7 +136,7 @@ export default function DailyRevenueReportPage() {
      return Array.from(moderatorMap.values())
         .filter(data => data.totalOrders > 0 || data.onHoldOrdersCount > 0)
         .sort((a, b) => b.totalRevenue - a.totalRevenue);
-  }, [revenueOrders, onHoldOrdersInRange, usersData]);
+  }, [revenueOrders, onHoldOrdersInRange, usersData, selectedGovId]);
 
   const chartData = React.useMemo(() => {
     return dailyData.map(d => ({ 
@@ -167,11 +145,15 @@ export default function DailyRevenueReportPage() {
     }));
   }, [dailyData]);
   
+  const isLoading = isLoadingOrders || isLoadingUsers;
+  const isGovFilterDisabled = !isSuperAdmin;
+
   if (isLoading) {
     return (
-      <div className="p-4 md:p-8">
+      <div className="p-4 md:p-8 space-y-8">
         <PageHeader title={language === 'ar' ? 'تقرير الإيراد اليومي' : 'Daily Revenue Report'} />
-        <DailyReportSkeleton />
+        <Skeleton className="h-10 w-full max-w-sm" />
+        <Skeleton className="h-[400px] w-full" />
       </div>
     );
   }
@@ -180,12 +162,33 @@ export default function DailyRevenueReportPage() {
     <div className="space-y-8 p-4 md:p-0">
       <PageHeader title={language === 'ar' ? 'تقرير الإيراد اليومي' : 'Daily Revenue Report'} />
       
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <div className="flex-1 w-full">
-          <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
         </div>
-        <div className="flex-1 w-full">
-          <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+        </div>
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
         </div>
       </div>
 

@@ -8,44 +8,35 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { Order, User, PaymentMethod } from "@/lib/types";
+import type { Order, User, PaymentMethod, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/utils";
 import { StaffPerformanceChart } from "../components/staff-performance-chart";
 import { subDays } from "date-fns";
+import { useUser } from "@/firebase";
+import { MapPin } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const paymentMethods: PaymentMethod[] = ["نقدي عند الاستلام", "انستا باى", "فودافون كاش", "اورانج كاش"];
 
-function CourierCollectionSkeleton() {
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <Skeleton className="h-10 w-full sm:w-48" />
-        <Skeleton className="h-10 w-full sm:w-48" />
-      </div>
-      <Skeleton className="h-[350px] w-full" />
-      <Card>
-        <CardHeader>
-          <Skeleton className="h-6 w-48" />
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
 export default function CourierCollectionReportPage() {
   const { language } = useLanguage();
+  const { user } = useUser();
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
+
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+  const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
   
   const { data: allOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders');
   const { data: users, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
+  React.useEffect(() => {
+    if (user && user.governorateId && !isSuperAdmin && user.governorateId !== 'all') {
+        setSelectedGovId(user.governorateId);
+    }
+  }, [user, isSuperAdmin]);
 
   const filteredOrders = React.useMemo(() => {
     if (!allOrders || !fromDate || !toDate) return [];
@@ -56,11 +47,15 @@ export default function CourierCollectionReportPage() {
     return allOrders.filter(order => {
         if (!order.createdAt) return false;
         if (order.status === 'ملغي') return false;
+
+        // Governorate Filter
+        const orderGov = order.governorateId || "alex";
+        if (selectedGovId !== 'all' && orderGov !== selectedGovId) return false;
         
-        const orderDate = new Date(order.createdAt).getTime();
-        return orderDate >= from && orderDate <= to;
+        const orderTime = new Date(order.createdAt).getTime();
+        return orderTime >= from && orderTime <= to;
     });
-  }, [allOrders, fromDate, toDate]);
+  }, [allOrders, fromDate, toDate, selectedGovId]);
 
   const courierCollectionData = React.useMemo(() => {
     const courierMap = new Map<string, { 
@@ -73,6 +68,10 @@ export default function CourierCollectionReportPage() {
 
     const couriersList = users?.filter(u => u.role === 'Courier') || [];
     couriersList.forEach(courier => {
+        // Filter courier list by governorate
+        const courierGov = courier.governorateId || "alex";
+        if (selectedGovId !== 'all' && courierGov !== selectedGovId) return;
+
         courierMap.set(courier.id, {
             id: courier.id,
             name: courier.name,
@@ -107,7 +106,7 @@ export default function CourierCollectionReportPage() {
     return Array.from(courierMap.values())
         .filter(c => c.orderCount > 0)
         .sort((a, b) => b.total - a.total);
-  }, [filteredOrders, users]);
+  }, [filteredOrders, users, selectedGovId]);
 
   const totalToCollect = courierCollectionData.reduce((acc, c) => acc + c.total, 0);
   const totalOrdersCount = courierCollectionData.reduce((acc, c) => acc + c.orderCount, 0);
@@ -118,12 +117,14 @@ export default function CourierCollectionReportPage() {
   }));
 
   const isLoading = isLoadingOrders || isLoadingUsers;
+  const isGovFilterDisabled = !isSuperAdmin;
 
   if (isLoading) {
     return (
-      <div>
+      <div className="space-y-8 p-4 md:p-0">
         <PageHeader title={language === 'ar' ? 'تقرير تحصيل المناديب' : 'Courier Collection Report'} />
-        <CourierCollectionSkeleton />
+        <Skeleton className="h-10 w-full max-w-sm" />
+        <Skeleton className="h-[400px] w-full" />
       </div>
     );
   }
@@ -132,9 +133,34 @@ export default function CourierCollectionReportPage() {
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'تقرير تحصيل المناديب' : 'Courier Collection Report'} />
       
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
-        <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+        </div>
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+        </div>
       </div>
 
       <div className="grid md:grid-cols-2 gap-4">

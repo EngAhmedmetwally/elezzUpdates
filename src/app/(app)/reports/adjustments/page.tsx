@@ -8,23 +8,35 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker"
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { User, Adjustment } from "@/lib/types";
+import type { User, Adjustment, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/utils";
 import { StaffPerformanceChart } from "../components/staff-performance-chart";
 import { Badge } from "@/components/ui/badge";
 import { subDays } from "date-fns";
+import { useUser } from "@/firebase";
+import { MapPin } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function AdjustmentsReportPage() {
     const { language } = useLanguage();
+    const { user: authUser } = useUser();
+    const isSuperAdmin = authUser?.email === 'emergency.admin@elezz.com';
+
     // Default to last 7 days
-    const [fromDate, setFromDate] = React.useState<Date | undefined>(
-        subDays(new Date(), 7)
-    );
+    const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
     const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+    const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
 
     const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
     const { data: adjustmentsData, isLoading: isLoadingAdjustments } = useRealtimeCachedCollection<Adjustment>('adjustments');
+    const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
+    React.useEffect(() => {
+        if (authUser && authUser.governorateId && !isSuperAdmin && authUser.governorateId !== 'all') {
+            setSelectedGovId(authUser.governorateId);
+        }
+    }, [authUser, isSuperAdmin]);
 
     const { reportData, filteredAdjustments } = React.useMemo(() => {
         if (!usersData || !adjustmentsData) return { reportData: [], filteredAdjustments: [] };
@@ -32,12 +44,20 @@ export default function AdjustmentsReportPage() {
         const from = fromDate ? new Date(fromDate).setHours(0, 0, 0, 0) : 0;
         const to = toDate ? new Date(toDate).setHours(23, 59, 59, 999) : Infinity;
 
+        // Filter users by governorate
+        const validUsers = usersData.filter(user => {
+            const userGov = user.governorateId || "alex";
+            return selectedGovId === 'all' || userGov === selectedGovId;
+        });
+        const validUserIds = new Set(validUsers.map(u => u.id));
+
         const filtered = adjustmentsData.filter(a => {
             const aTime = new Date(a.date).getTime();
-            return aTime >= from && aTime <= to;
+            const inRange = aTime >= from && aTime <= to;
+            return inRange && validUserIds.has(a.userId);
         });
 
-        const data = usersData
+        const data = validUsers
             .filter(user => user.role !== 'Admin')
             .map(user => {
                 const userAdjustments = filtered.filter(a => a.userId === user.id);
@@ -56,13 +76,14 @@ export default function AdjustmentsReportPage() {
             .sort((a, b) => b.netBalance - a.netBalance);
 
         return { reportData: data, filteredAdjustments: filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()) };
-    }, [usersData, adjustmentsData, fromDate, toDate]);
+    }, [usersData, adjustmentsData, fromDate, toDate, selectedGovId]);
 
     const totalBonuses = reportData.reduce((acc, curr) => acc + curr.bonuses, 0);
     const totalDiscounts = reportData.reduce((acc, curr) => acc + curr.discounts, 0);
 
     const chartData = reportData.map(d => ({ name: d.name, value: d.netBalance }));
     const isLoading = isLoadingUsers || isLoadingAdjustments;
+    const isGovFilterDisabled = !isSuperAdmin;
 
     if (isLoading) {
       return (
@@ -81,13 +102,34 @@ export default function AdjustmentsReportPage() {
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'تقرير الخصومات والمكافآت' : 'Bonuses & Discounts Report'} />
       
-      <div className="flex flex-col sm:flex-row items-center gap-4 mb-4">
-          <div className="flex-1 w-full">
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
             <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From Date'} />
-          </div>
-          <div className="flex-1 w-full">
+        </div>
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
             <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To Date'} />
-          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

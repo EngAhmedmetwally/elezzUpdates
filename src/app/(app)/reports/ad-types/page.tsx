@@ -8,20 +8,33 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useLanguage } from "@/components/language-provider";
 import { DatePicker } from "@/components/ui/datepicker";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { Order, AdType } from "@/lib/types";
+import type { Order, AdType, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/utils";
 import { StaffPerformanceChart } from "../components/staff-performance-chart";
 import { subDays } from "date-fns";
-import { Megaphone, TrendingUp, Package } from "lucide-react";
+import { Megaphone, TrendingUp, Package, MapPin } from "lucide-react";
+import { useUser } from "@/firebase";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function AdTypesReportPage() {
   const { language } = useLanguage();
+  const { user } = useUser();
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
+
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 30));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+  const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
   
   const { data: allOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders');
-  const { data: adTypes, isLoading: isLoadingAdTypes } = useRealtimeCachedCollection<AdType>('ad-types');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+
+  // Lock filter for non-super admins
+  React.useEffect(() => {
+    if (user && user.governorateId && !isSuperAdmin && user.governorateId !== 'all') {
+        setSelectedGovId(user.governorateId);
+    }
+  }, [user, isSuperAdmin]);
 
   const reportData = React.useMemo(() => {
     if (!allOrders || !fromDate || !toDate) return [];
@@ -34,6 +47,10 @@ export default function AdTypesReportPage() {
     allOrders.forEach(order => {
         if (!order.createdAt || order.status === 'ملغي') return;
         
+        // Governorate Filter
+        const orderGov = order.governorateId || "alex";
+        if (selectedGovId !== 'all' && orderGov !== selectedGovId) return;
+
         const orderTime = new Date(order.createdAt).getTime();
         if (orderTime >= from && orderTime <= to) {
             const adType = order.adTypeName || (language === 'ar' ? 'غير محدد' : 'Unspecified');
@@ -49,7 +66,7 @@ export default function AdTypesReportPage() {
         count: stats.count,
         revenue: stats.total
     })).sort((a, b) => b.revenue - a.revenue);
-  }, [allOrders, fromDate, toDate, language]);
+  }, [allOrders, fromDate, toDate, language, selectedGovId]);
 
   const totalRevenue = reportData.reduce((acc, curr) => acc + curr.revenue, 0);
   const totalOrders = reportData.reduce((acc, curr) => acc + curr.count, 0);
@@ -57,7 +74,8 @@ export default function AdTypesReportPage() {
   const chartDataRevenue = reportData.map(d => ({ name: d.name, value: d.revenue }));
   const chartDataCount = reportData.map(d => ({ name: d.name, value: d.count }));
 
-  const isLoading = isLoadingOrders || isLoadingAdTypes;
+  const isLoading = isLoadingOrders;
+  const isGovFilterDisabled = !isSuperAdmin;
 
   if (isLoading) {
     return (
@@ -73,9 +91,34 @@ export default function AdTypesReportPage() {
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'تقرير أداء الإعلانات' : 'Ad Performance Report'} />
       
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
-        <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+        </div>
+        <div className="w-full sm:w-auto">
+            <div className="mb-1 h-5" />
+            <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+        </div>
       </div>
 
       <div className="grid md:grid-cols-2 gap-4 text-start">

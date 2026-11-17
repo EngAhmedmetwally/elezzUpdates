@@ -8,7 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 import { StaffPerformanceChart } from "../components/staff-performance-chart";
 import { Progress } from "@/components/ui/progress";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import type { Order, OrderItem } from "@/lib/types";
+import type { Order, OrderItem, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DatePicker } from "@/components/ui/datepicker";
 import { Input } from "@/components/ui/input";
@@ -17,53 +17,35 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { subDays } from "date-fns";
 import { formatCurrency } from "@/lib/utils";
 import { KpiCard } from "@/components/dashboard/kpi-card";
-import { Package, Weight, DollarSign, Search, CheckSquare, Square } from "lucide-react";
+import { Package, Weight, DollarSign, Search, CheckSquare, Square, MapPin } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-
-function ProductsReportSkeleton() {
-  return (
-    <div className="space-y-8">
-      <div className="flex items-center gap-4">
-        <Skeleton className="h-10 w-40" />
-        <Skeleton className="h-10 w-40" />
-      </div>
-      <div className="grid gap-4 md:grid-cols-3 mb-8">
-         <Skeleton className="h-28 w-full" />
-         <Skeleton className="h-28 w-full" />
-         <Skeleton className="h-28 w-full" />
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <Skeleton className="h-[400px] w-full" />
-        <Skeleton className="h-[400px] w-full" />
-      </div>
-      <Card>
-        <CardHeader><Skeleton className="h-6 w-72" /></CardHeader>
-        <CardContent className="space-y-4">
-          {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}
-        </CardContent>
-      </Card>
-    </div>
-  )
-}
+import { useUser } from "@/firebase";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function ProductsReportPage() {
   const { language } = useLanguage();
   const isMobile = useIsMobile();
+  const { user } = useUser();
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
   
   // Default to last 7 days
-  const [fromDate, setFromDate] = React.useState<Date | undefined>(
-    subDays(new Date(), 7)
-  );
-  const [toDate, setToDate] = React.useState<Date | undefined>(
-    new Date()
-  );
+  const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
+  const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
+  const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
   const [searchTerm, setSearchTerm] = React.useState("");
   const [selectedProductNames, setSelectedProductNames] = React.useState<Set<string>>(new Set());
 
   const { data: allOrders, isLoading } = useRealtimeCachedCollection<Order>('orders');
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
 
-  // 1. Get raw summary from orders filtered by DATE
+  React.useEffect(() => {
+    if (user && user.governorateId && !isSuperAdmin && user.governorateId !== 'all') {
+        setSelectedGovId(user.governorateId);
+    }
+  }, [user, isSuperAdmin]);
+
+  // 1. Get raw summary from orders filtered by DATE and GOVERNORATE
   const productsSummary = React.useMemo(() => {
     if (!allOrders || !fromDate || !toDate) return [];
     
@@ -72,13 +54,18 @@ export default function ProductsReportPage() {
     
     const productMap = new Map<string, { name: string; count: number; totalWeight: number; totalAmount: number }>();
     
-    const filteredByDate = allOrders.filter(order => {
+    const filteredByFilters = allOrders.filter(order => {
         if (!order.createdAt || order.status === 'ملغي') return false;
+
+        // Governorate Filter
+        const orderGov = order.governorateId || "alex";
+        if (selectedGovId !== 'all' && orderGov !== selectedGovId) return false;
+
         const orderDate = new Date(order.createdAt).getTime();
         return orderDate >= from && orderDate <= to;
     });
 
-    filteredByDate.forEach(order => {
+    filteredByFilters.forEach(order => {
         const items: OrderItem[] = order.items ? (Array.isArray(order.items) ? order.items : Object.values(order.items)) : [];
         if (items.length === 0) return;
 
@@ -97,7 +84,7 @@ export default function ProductsReportPage() {
     });
     
     return Array.from(productMap.values());
-  }, [allOrders, fromDate, toDate]);
+  }, [allOrders, fromDate, toDate, selectedGovId]);
 
   // 2. Apply SEARCH filter to the summary
   const searchFilteredData = React.useMemo(() => {
@@ -116,14 +103,12 @@ export default function ProductsReportPage() {
     }
   }, [productsSummary, searchTerm]);
 
-  // Handle Select All (filtered only)
   const handleSelectAll = () => {
     const newSelection = new Set(selectedProductNames);
     searchFilteredData.forEach(p => newSelection.add(p.name));
     setSelectedProductNames(newSelection);
   };
 
-  // Handle Deselect All (filtered only)
   const handleDeselectAll = () => {
     const newSelection = new Set(selectedProductNames);
     searchFilteredData.forEach(p => newSelection.delete(p.name));
@@ -140,7 +125,7 @@ export default function ProductsReportPage() {
     setSelectedProductNames(newSelection);
   };
 
-  // 3. Calculate TOTALS based on SELECTED products (Dynamic Totals)
+  // 3. Calculate TOTALS based on SELECTED products
   const totals = React.useMemo(() => {
     const selectedData = searchFilteredData.filter(p => selectedProductNames.has(p.name));
     return selectedData.reduce((acc, curr) => ({
@@ -150,7 +135,7 @@ export default function ProductsReportPage() {
     }), { qty: 0, weight: 0, amount: 0 });
   }, [searchFilteredData, selectedProductNames]);
 
-  // 4. Final display data with percentages based on current filter
+  // 4. Final display data
   const displayProducts = React.useMemo(() => {
     const totalSoldCount = searchFilteredData.reduce((acc, item) => acc + item.count, 0);
     return [...searchFilteredData]
@@ -161,15 +146,11 @@ export default function ProductsReportPage() {
         }));
   }, [searchFilteredData]);
 
-  // Charts use only SELECTED data
   const topQtyChartData = React.useMemo(() => {
       return displayProducts
         .filter(p => selectedProductNames.has(p.name))
         .slice(0, 10)
-        .map(p => ({ 
-            name: p.name, 
-            value: p.count 
-        }));
+        .map(p => ({ name: p.name, value: p.count }));
   }, [displayProducts, selectedProductNames]);
   
   const topWeightChartData = React.useMemo(() => {
@@ -177,17 +158,17 @@ export default function ProductsReportPage() {
         .filter(p => selectedProductNames.has(p.name))
         .sort((a, b) => b.totalWeight - a.totalWeight)
         .slice(0, 10)
-        .map(p => ({ 
-            name: p.name, 
-            value: Number(p.totalWeight.toFixed(2)) 
-        }));
+        .map(p => ({ name: p.name, value: Number(p.totalWeight.toFixed(2)) }));
   }, [displayProducts, selectedProductNames]);
+
+  const isGovFilterDisabled = !isSuperAdmin;
 
   if (isLoading) {
     return (
       <div className="space-y-8 p-4 md:p-0">
         <PageHeader title={language === 'ar' ? 'تقرير المنتجات' : 'Products Report'} />
-        <ProductsReportSkeleton />
+        <Skeleton className="h-10 w-full max-w-sm" />
+        <Skeleton className="h-[400px] w-full" />
       </div>
     )
   }
@@ -199,11 +180,32 @@ export default function ProductsReportPage() {
     <div className="space-y-8 p-4 md:p-0">
       <PageHeader title={language === 'ar' ? 'تقرير المنتجات' : 'Products Report'} />
 
-      <div className="flex flex-col sm:flex-row items-center gap-4">
-        <div className="flex-1 w-full">
+      <div className="flex flex-wrap items-center gap-4">
+        {/* Governorate Filter */}
+        <div className="w-full sm:w-64">
+           <div className="flex items-center gap-2 mb-1">
+             <MapPin className="h-4 w-4 text-muted-foreground" />
+             <span className="text-xs font-medium">{language === 'ar' ? 'المحافظة' : 'Governorate'}</span>
+           </div>
+           <Select value={selectedGovId} onValueChange={setSelectedGovId} disabled={isGovFilterDisabled}>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
+                <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
+              </SelectTrigger>
+              <SelectContent>
+                 <SelectItem value="all">{language === 'ar' ? 'كل المحافظات' : 'All Governorates'}</SelectItem>
+                 {governorates?.map(gov => (
+                   <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>
+                 ))}
+              </SelectContent>
+           </Select>
+        </div>
+
+        <div className="w-full sm:w-auto">
+          <div className="mb-1 h-5" />
           <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
         </div>
-        <div className="flex-1 w-full">
+        <div className="w-full sm:w-auto">
+          <div className="mb-1 h-5" />
           <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
         </div>
       </div>
@@ -228,29 +230,12 @@ export default function ProductsReportPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         <Card className="min-w-0">
-            <CardHeader>
-                <CardTitle>{language === 'ar' ? 'أفضل المنتجات المختارة (كمية)' : 'Top Selected Products (Qty)'}</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <StaffPerformanceChart 
-                    data={topQtyChartData} 
-                    barLabel={language === 'ar' ? 'الكمية' : 'Quantity'}
-                    layout="columns"
-                />
-            </CardContent>
+            <CardHeader><CardTitle>{language === 'ar' ? 'أفضل المنتجات المختارة (كمية)' : 'Top Selected Products (Qty)'}</CardTitle></CardHeader>
+            <CardContent><StaffPerformanceChart data={topQtyChartData} barLabel={language === 'ar' ? 'الكمية' : 'Quantity'} layout="columns"/></CardContent>
         </Card>
         <Card className="min-w-0">
-            <CardHeader>
-                <CardTitle>{language === 'ar' ? 'أفضل المنتجات المختارة (وزن)' : 'Top Selected Products (Weight)'}</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <StaffPerformanceChart 
-                    data={topWeightChartData} 
-                    barLabel={language === 'ar' ? 'الوزن (كجم)' : 'Weight (kg)'}
-                    formatter={(val) => `${val} kg`}
-                    layout="columns"
-                />
-            </CardContent>
+            <CardHeader><CardTitle>{language === 'ar' ? 'أفضل المنتجات المختارة (وزن)' : 'Top Selected Products (Weight)'}</CardTitle></CardHeader>
+            <CardContent><StaffPerformanceChart data={topWeightChartData} barLabel={language === 'ar' ? 'الوزن (كجم)' : 'Weight (kg)'} formatter={(val) => `${val} kg`} layout="columns"/></CardContent>
         </Card>
       </div>
       
@@ -267,23 +252,12 @@ export default function ProductsReportPage() {
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
                     <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={handleSelectAll} className="flex-1 sm:flex-none">
-                            <CheckSquare className="me-2 h-4 w-4" />
-                            {language === 'ar' ? 'تحديد الكل' : 'Select All'}
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={handleDeselectAll} className="flex-1 sm:flex-none">
-                            <Square className="me-2 h-4 w-4" />
-                            {language === 'ar' ? 'إلغاء التحديد' : 'Deselect'}
-                        </Button>
+                        <Button variant="outline" size="sm" onClick={handleSelectAll} className="flex-1 sm:flex-none"><CheckSquare className="me-2 h-4 w-4" />{language === 'ar' ? 'تحديد الكل' : 'Select All'}</Button>
+                        <Button variant="outline" size="sm" onClick={handleDeselectAll} className="flex-1 sm:flex-none"><Square className="me-2 h-4 w-4" />{language === 'ar' ? 'إلغاء التحديد' : 'Deselect'}</Button>
                     </div>
                     <div className="relative w-full sm:w-64">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input 
-                            placeholder={language === 'ar' ? 'بحث...' : 'Search...'}
-                            className="pl-10"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                        />
+                        <Input placeholder={language === 'ar' ? 'بحث...' : 'Search...'} className="pl-10" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                     </div>
                 </div>
               </div>
@@ -296,11 +270,7 @@ export default function ProductsReportPage() {
                   const href = `/reports/products/${encodeURIComponent(product.name)}?from=${fromDateString}&to=${toDateString}`;
                   return (
                       <div key={product.name} className={`flex gap-3 p-4 border rounded-lg transition-colors ${isSelected ? 'bg-primary/5 border-primary/20' : 'bg-background'}`}>
-                          <Checkbox 
-                            checked={isSelected} 
-                            onCheckedChange={() => toggleProductSelection(product.name)}
-                            className="mt-1"
-                          />
+                          <Checkbox checked={isSelected} onCheckedChange={() => toggleProductSelection(product.name)} className="mt-1" />
                           <div className="flex-1 min-w-0">
                             <Link href={href} className="block mb-2">
                                 <div className="flex justify-between items-start">
@@ -311,10 +281,7 @@ export default function ProductsReportPage() {
                                         <p className="text-sm font-semibold text-green-600 mt-1">{formatCurrency(product.totalAmount, language)}</p>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <Progress value={product.percentage} className="h-1.5" />
-                                    <span className="text-[10px] text-muted-foreground">{product.percentage.toFixed(1)}%</span>
-                                </div>
+                                <div className="flex items-center gap-2"><Progress value={product.percentage} className="h-1.5" /><span className="text-[10px] text-muted-foreground">{product.percentage.toFixed(1)}%</span></div>
                             </Link>
                           </div>
                       </div>
@@ -326,12 +293,7 @@ export default function ProductsReportPage() {
                 <Table>
                     <TableHeader>
                     <TableRow>
-                        <TableHead className="w-12 text-center">
-                            <Checkbox 
-                                checked={searchFilteredData.length > 0 && searchFilteredData.every(p => selectedProductNames.has(p.name))}
-                                onCheckedChange={(checked) => checked ? handleSelectAll() : handleDeselectAll()}
-                            />
-                        </TableHead>
+                        <TableHead className="w-12 text-center"><Checkbox checked={searchFilteredData.length > 0 && searchFilteredData.every(p => selectedProductNames.has(p.name))} onCheckedChange={(checked) => checked ? handleSelectAll() : handleDeselectAll()}/></TableHead>
                         <TableHead className="text-start">{language === 'ar' ? 'المنتج' : 'Product'}</TableHead>
                         <TableHead className="text-end">{language === 'ar' ? 'الكمية' : 'Qty'}</TableHead>
                         <TableHead className="text-end">{language === 'ar' ? 'الوزن الإجمالي' : 'Total Weight'}</TableHead>
@@ -345,26 +307,12 @@ export default function ProductsReportPage() {
                         const href = `/reports/products/${encodeURIComponent(product.name)}?from=${fromDateString}&to=${toDateString}`;
                         return (
                             <TableRow key={product.name} className={isSelected ? 'bg-primary/5' : ''}>
-                                <TableCell className="text-center">
-                                    <Checkbox 
-                                        checked={isSelected} 
-                                        onCheckedChange={() => toggleProductSelection(product.name)}
-                                    />
-                                </TableCell>
-                                <TableCell className="font-medium max-w-[300px] text-start">
-                                    <Link href={href} className="hover:underline text-primary break-words">
-                                        {product.name}
-                                    </Link>
-                                </TableCell>
+                                <TableCell className="text-center"><Checkbox checked={isSelected} onCheckedChange={() => toggleProductSelection(product.name)}/></TableCell>
+                                <TableCell className="font-medium max-w-[300px] text-start"><Link href={href} className="hover:underline text-primary break-words">{product.name}</Link></TableCell>
                                 <TableCell className="text-end font-bold">{product.count}</TableCell>
                                 <TableCell className="text-end">{product.totalWeight.toFixed(2)} kg</TableCell>
                                 <TableCell className="text-end font-bold text-green-600">{formatCurrency(product.totalAmount, language)}</TableCell>
-                                <TableCell className="text-end">
-                                    <div className="flex items-center justify-end gap-2">
-                                        <span className="text-[10px] text-muted-foreground w-10">{product.percentage.toFixed(1)}%</span>
-                                        <Progress value={product.percentage} className="h-1.5 w-20" />
-                                    </div>
-                                </TableCell>
+                                <TableCell className="text-end"><div className="flex items-center justify-end gap-2"><span className="text-[10px] text-muted-foreground w-10">{product.percentage.toFixed(1)}%</span><Progress value={product.percentage} className="h-1.5 w-20" /></div></TableCell>
                             </TableRow>
                         )
                     })}
@@ -373,9 +321,7 @@ export default function ProductsReportPage() {
               </div>
           )}
           {displayProducts.length === 0 && !isLoading && (
-              <div className="py-20 text-center text-muted-foreground">
-                  {language === 'ar' ? 'لا توجد بيانات مبيعات مطابقة لبحثك.' : 'No sales data matching your search.'}
-              </div>
+              <div className="py-20 text-center text-muted-foreground">{language === 'ar' ? 'لا توجد بيانات مبيعات مطابقة لبحثك.' : 'No sales data matching your search.'}</div>
           )}
           </CardContent>
       </Card>
