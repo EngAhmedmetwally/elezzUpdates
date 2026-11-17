@@ -5,12 +5,12 @@ import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { PlusCircle, MoreHorizontal, Trash2, Edit, Megaphone } from "lucide-react";
+import { PlusCircle, MoreHorizontal, Trash2, Edit, Megaphone, Package } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import { useToast } from "@/hooks/use-toast";
 import { useDatabase, useUser } from "@/firebase";
 import { ref, set, push, update, remove } from "firebase/database";
-import type { AdType } from "@/lib/types";
+import type { AdType, Order } from "@/lib/types";
 
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
+import { Badge } from "@/components/ui/badge";
 
 const adTypeFormSchema = z.object({
   name: z.string().min(1, "اسم نوع الإعلان مطلوب"),
@@ -68,7 +69,20 @@ export default function AdTypesPage() {
   const [deleteAlertOpen, setDeleteAlertOpen] = React.useState(false);
   const [selectedAdType, setSelectedAdType] = React.useState<AdType | null>(null);
 
-  const { data: adTypes, isLoading } = useRealtimeCachedCollection<AdType>('ad-types');
+  const { data: adTypes, isLoading: isLoadingTypes } = useRealtimeCachedCollection<AdType>('ad-types');
+  const { data: allOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders');
+
+  const adTypeCounts = React.useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (allOrders) {
+      allOrders.forEach(order => {
+        if (order.status !== 'ملغي' && order.adTypeName) {
+          counts[order.adTypeName] = (counts[order.adTypeName] || 0) + 1;
+        }
+      });
+    }
+    return counts;
+  }, [allOrders]);
 
   const form = useForm<AdTypeFormValues>({
     resolver: zodResolver(adTypeFormSchema),
@@ -77,7 +91,7 @@ export default function AdTypesPage() {
 
   // Default values if empty
   React.useEffect(() => {
-    if (!isLoading && (!adTypes || adTypes.length === 0) && database) {
+    if (!isLoadingTypes && (!adTypes || adTypes.length === 0) && database) {
         const defaults = [
             { name: language === 'ar' ? 'فيس بوك' : 'Facebook' },
             { name: language === 'ar' ? 'واتساب' : 'WhatsApp' },
@@ -96,7 +110,7 @@ export default function AdTypesPage() {
         });
         update(ref(database), updates);
     }
-  }, [isLoading, adTypes, database, language]);
+  }, [isLoadingTypes, adTypes, database, language]);
 
   React.useEffect(() => {
     if (selectedAdType) {
@@ -148,6 +162,8 @@ export default function AdTypesPage() {
     }
   };
 
+  const isLoading = isLoadingTypes || isLoadingOrders;
+
   return (
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'أنواع الإعلانات' : 'Advertisement Types'}>
@@ -175,6 +191,7 @@ export default function AdTypesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="text-start">{language === 'ar' ? 'الاسم' : 'Name'}</TableHead>
+                  <TableHead className="text-center">{language === 'ar' ? 'عدد الطلبات' : 'Order Count'}</TableHead>
                   <TableHead className="text-start">{language === 'ar' ? 'تاريخ الإضافة' : 'Created At'}</TableHead>
                   <TableHead className="text-center w-24">{language === 'ar' ? 'إجراءات' : 'Actions'}</TableHead>
                 </TableRow>
@@ -183,6 +200,12 @@ export default function AdTypesPage() {
                 {adTypes.map(type => (
                   <TableRow key={type.id}>
                     <TableCell className="font-medium text-start">{type.name}</TableCell>
+                    <TableCell className="text-center">
+                        <Badge variant="secondary" className="gap-1 font-mono">
+                            <Package className="h-3 w-3" />
+                            {adTypeCounts[type.name] || 0}
+                        </Badge>
+                    </TableCell>
                     <TableCell className="text-start">{new Date(type.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}</TableCell>
                     <TableCell className="text-center">
                        <DropdownMenu>
@@ -207,7 +230,7 @@ export default function AdTypesPage() {
                 ))}
                 {adTypes.length === 0 && (
                     <TableRow>
-                        <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
+                        <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
                             {language === 'ar' ? 'لا توجد أنواع مسجلة.' : 'No ad types registered.'}
                         </TableCell>
                     </TableRow>
