@@ -1,7 +1,6 @@
 
 "use client";
 
-import { TrendingUp } from "lucide-react";
 import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import {
   Card,
@@ -16,11 +15,12 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { useLanguage } from "@/components/language-provider";
+import { formatCurrency } from "@/lib/utils";
 
 const chartConfig = {
   sales: {
     label: "Sales",
-    color: "hsl(var(--chart-1))", // Reverted to Blue
+    color: "hsl(var(--primary))",
   },
 };
 
@@ -34,28 +34,35 @@ export function SalesChart({ data: chartData }: SalesChartProps) {
   const chartDescription = language === 'ar' ? 'المبيعات مع مرور الوقت' : 'Sales over time';
 
   return (
-    <Card>
+    <Card className="w-full">
       <CardHeader>
         <CardTitle>{chartTitle}</CardTitle>
         <CardDescription>{chartDescription}</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig} className="h-[300px] w-full">
-          <BarChart accessibilityLayer data={chartData}>
-            <CartesianGrid vertical={false} />
+          <BarChart accessibilityLayer data={chartData} margin={{ top: 20, right: 10, left: -20, bottom: 0 }}>
+            <CartesianGrid vertical={false} strokeDasharray="3 3" opacity={0.2} />
             <XAxis
               dataKey="month"
               tickLine={false}
               tickMargin={10}
               axisLine={false}
-              tickFormatter={(value) => typeof value === 'string' ? value.slice(0, 3) : value}
+              tick={{ fontSize: 10 }}
             />
-            <YAxis />
+            <YAxis 
+                tick={{ fontSize: 10 }} 
+                axisLine={false}
+                tickLine={false}
+            />
             <Tooltip
-              cursor={false}
-              content={<ChartTooltipContent indicator="dot" />}
+              cursor={{ fill: 'hsl(var(--muted))', opacity: 0.2 }}
+              content={<ChartTooltipContent 
+                indicator="dot" 
+                formatter={(value) => formatCurrency(Number(value), language)}
+              />}
             />
-            <Bar dataKey="sales" fill="var(--color-sales)" radius={4} />
+            <Bar dataKey="sales" fill="var(--color-sales)" radius={[4, 4, 0, 0]} barSize={40} />
           </BarChart>
         </ChartContainer>
       </CardContent>

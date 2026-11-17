@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { DollarSign, Package, Users, BarChart, Filter } from "lucide-react";
+import { DollarSign, Package, Users, BarChart, Filter, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { SalesChart } from "@/components/dashboard/sales-chart";
@@ -27,54 +27,90 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { useDatabase, useMemoFirebase } from "@/firebase";
+import { useDatabase, useMemoFirebase, useUser } from "@/firebase";
 import { ref, query, orderByChild, startAt, endAt } from "firebase/database";
+import { startOfMonth, endOfMonth } from "date-fns";
 
 const allPossibleStatuses: OrderStatus[] = ["تم التسجيل", "قيد التجهيز", "تم الشحن", "مكتمل", "ملغي", "معلق"];
 
 export default function DashboardPage() {
   const { language } = useLanguage();
   const database = useDatabase();
-  const [fromDate, setFromDate] = React.useState<Date | undefined>(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-  const [toDate, setToDate] = React.useState<Date | undefined>(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0));
+  const { user } = useUser();
+  
+  // Default to current month
+  const [fromDate, setFromDate] = React.useState<Date | undefined>(startOfMonth(new Date()));
+  const [toDate, setToDate] = React.useState<Date | undefined>(endOfMonth(new Date()));
   
   const [selectedStatuses, setSelectedStatuses] = React.useState<Set<OrderStatus>>(
       new Set(allPossibleStatuses.filter(s => s !== 'ملغي'))
   );
 
   // OPTIMIZATION: Filter orders by date range at SERVER level.
-  // This avoids downloading thousands of historical orders.
   const dashboardQuery = useMemoFirebase(() => {
     if (!database || !fromDate || !toDate) return null;
-    const start = fromDate.toISOString();
-    const end = new Date(toDate).setHours(23, 59, 59, 999);
+    
+    // Ensure we cover the full day from 00:00:00 to 23:59:59
+    const start = new Date(fromDate);
+    start.setHours(0, 0, 0, 0);
+    
+    const end = new Date(toDate);
+    end.setHours(23, 59, 59, 999);
+    
     return query(
         ref(database, 'orders'), 
         orderByChild('createdAt'), 
-        startAt(start), 
-        endAt(new Date(end).toISOString())
+        startAt(start.toISOString()), 
+        endAt(end.toISOString())
     );
   }, [database, fromDate, toDate]);
 
-  const { data: filteredOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', dashboardQuery);
+  const { data: rawFilteredOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', dashboardQuery);
   const { data: users, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
+
+  // Filter based on user visibility permissions
+  const filteredOrders = React.useMemo(() => {
+    if (!rawFilteredOrders || !user) return [];
+    
+    let result = [...rawFilteredOrders];
+    const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
+    const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
+
+    if (!isAdmin && !canSeeAll) {
+         if (user.role === 'Moderator') {
+             result = result.filter(order => order.moderatorId === user.id);
+         } else if (user.role === 'Courier') {
+             result = result.filter(order => order.courierId === user.id);
+         }
+    }
+    
+    return result;
+  }, [rawFilteredOrders, user]);
 
   const toggleStatus = (status: OrderStatus) => {
     const newSet = new Set(selectedStatuses);
-    if (newSet.has(status)) newSet.delete(status); else newSet.add(status);
+    if (newSet.has(status)) {
+        newSet.delete(status);
+    } else {
+        newSet.add(status);
+    }
     setSelectedStatuses(newSet);
   };
 
+  const selectAllStatuses = () => setSelectedStatuses(new Set(allPossibleStatuses));
+  const deselectAllStatuses = () => setSelectedStatuses(new Set());
+
+  // KPIs calculation based on selected statuses
   const revenueOrders = React.useMemo(() => {
-    if (!filteredOrders) return [];
     return filteredOrders.filter(order => selectedStatuses.has(order.status));
   }, [filteredOrders, selectedStatuses]);
 
   const totalSales = revenueOrders.reduce((acc, order) => acc + (order.total || 0), 0);
-  const totalOrders = revenueOrders.length;
-  const avgOrderValue = totalOrders > 0 ? totalSales / totalOrders : 0;
+  const totalOrdersCount = revenueOrders.length;
+  const avgOrderValue = totalOrdersCount > 0 ? totalSales / totalOrdersCount : 0;
   const activeUsersCount = users ? users.filter(u => u.status === 'نشط').length : 0;
 
+  // Chart: Orders by Status
   const ordersByStatus = React.useMemo(() => {
     const counts = (filteredOrders || []).reduce((acc, order) => {
         if(order.status) acc[order.status] = (acc[order.status] || 0) + 1;
@@ -83,16 +119,26 @@ export default function DashboardPage() {
     return Object.entries(counts).map(([name, value]) => ({ name, value }));
   }, [filteredOrders]);
 
+  // Chart: Sales by Month/Period
   const salesByMonth = React.useMemo(() => {
       const map = revenueOrders.reduce((acc, order) => {
           if (!order.createdAt) return acc;
-          const m = new Date(order.createdAt).toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', year: 'numeric' });
-          acc.set(m, (acc.get(m) || 0) + (order.total || 0));
+          const date = new Date(order.createdAt);
+          const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+          const displayLabel = date.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-US', { month: 'long', year: 'numeric' });
+          
+          const current = acc.get(monthKey) || { label: displayLabel, sales: 0 };
+          current.sales += (order.total || 0);
+          acc.set(monthKey, current);
           return acc;
-      }, new Map<string, number>());
-      return Array.from(map, ([month, sales]) => ({ month, sales }));
+      }, new Map<string, { label: string, sales: number }>());
+      
+      return Array.from(map.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([_, data]) => ({ month: data.label, sales: data.sales }));
   }, [revenueOrders, language]);
 
+  // Top Moderators
   const topModerators = React.useMemo(() => {
     if (!users || !filteredOrders) return [];
     const counts = filteredOrders.reduce((acc, order) => {
@@ -105,14 +151,19 @@ export default function DashboardPage() {
       .sort((a, b) => b.orderCount - a.orderCount).slice(0, 5);
   }, [users, filteredOrders]);
   
+  // Peak Time Data
   const peakTimeData = React.useMemo(() => {
     const hours = Array(24).fill(0);
-    (filteredOrders || []).forEach(order => {
-        if (order.createdAt) hours[new Date(order.createdAt).getHours()]++;
+    filteredOrders.forEach(order => {
+        if (order.createdAt) {
+            const hour = new Date(order.createdAt).getHours();
+            hours[hour]++;
+        }
     });
     return hours.map((count, index) => ({ hour: `${index}:00`, orders: count }));
   }, [filteredOrders]);
 
+  // Top Products
   const topProducts = React.useMemo(() => {
     const counts = revenueOrders.reduce((acc, order) => {
         const items: OrderItem[] = Array.isArray(order.items) ? order.items : Object.values(order.items || {});
@@ -127,43 +178,69 @@ export default function DashboardPage() {
     return (
         <div className="space-y-8">
             <PageHeader title={language === 'ar' ? 'متابعه الاعمال' : 'Business Overview'} showBackButton={false} />
-            <div className="grid gap-4 md:grid-cols-4"><Skeleton className="h-28"/><Skeleton className="h-28"/><Skeleton className="h-28"/><Skeleton className="h-28"/></div>
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"><Skeleton className="h-28"/><Skeleton className="h-28"/><Skeleton className="h-28"/><Skeleton className="h-28"/></div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8"><Skeleton className="h-[350px]"/><Skeleton className="h-[350px]"/></div>
         </div>
     );
   }
 
   return (
-    <div>
+    <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'متابعه الاعمال' : 'Business Overview'} showBackButton={false} />
 
-      <div className="flex flex-wrap items-center gap-4 mb-8">
-        <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
-        <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="w-full sm:w-auto">
+            <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+        </div>
+        <div className="w-full sm:w-auto">
+            <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+        </div>
         
         <Popover>
             <PopoverTrigger asChild>
-                <Button variant="outline" className="h-10 border-dashed"><Filter className="me-2 h-4 w-4" />{language === 'ar' ? 'فلتر الحالات' : 'Status Filter'}</Button>
+                <Button variant="outline" className="h-10 border-dashed">
+                    <Filter className="me-2 h-4 w-4" />
+                    {language === 'ar' ? 'فلتر الحالات' : 'Status Filter'}
+                    {selectedStatuses.size < allPossibleStatuses.length && (
+                        <span className="ms-2 bg-primary text-primary-foreground rounded-full w-5 h-5 text-[10px] flex items-center justify-center">
+                            {selectedStatuses.size}
+                        </span>
+                    )}
+                </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-56 p-4" align="start">
+            <PopoverContent className="w-64 p-4" align="start">
                 <div className="space-y-4 text-start">
-                    <h4 className="font-medium text-sm">{language === 'ar' ? 'اختر الحالات' : 'Select statuses'}</h4>
-                    <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                        <h4 className="font-medium text-sm">{language === 'ar' ? 'اختر الحالات' : 'Select statuses'}</h4>
+                        <div className="flex gap-2">
+                            <Button variant="link" className="h-auto p-0 text-[10px]" onClick={selectAllStatuses}>
+                                {language === 'ar' ? 'الكل' : 'All'}
+                            </Button>
+                            <Button variant="link" className="h-auto p-0 text-[10px] text-destructive" onClick={deselectAllStatuses}>
+                                {language === 'ar' ? 'إلغاء' : 'None'}
+                            </Button>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
                         {allPossibleStatuses.map((s) => (
-                            <div key={s} className="flex items-center space-x-2 rtl:space-x-reverse">
+                            <div key={s} className="flex items-center space-x-2 rtl:space-x-reverse p-1 rounded hover:bg-muted/50 transition-colors">
                                 <Checkbox id={`s-${s}`} checked={selectedStatuses.has(s)} onCheckedChange={() => toggleStatus(s)}/>
-                                <Label htmlFor={`s-${s}`} className="text-sm cursor-pointer">{s}</Label>
+                                <Label htmlFor={`s-${s}`} className="text-xs flex-1 cursor-pointer">{s}</Label>
                             </div>
                         ))}
                     </div>
                 </div>
             </PopoverContent>
         </Popover>
+
+        <Button variant="ghost" size="icon" onClick={() => { setFromDate(startOfMonth(new Date())); setToDate(endOfMonth(new Date())); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
+            <RefreshCw className="h-4 w-4" />
+        </Button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KpiCard title={language === 'ar' ? 'إجمالي الإيرادات' : 'Total Revenue'} value={formatCurrency(totalSales, language)} icon={<DollarSign className="h-4 w-4" />}/>
-        <KpiCard title={language === 'ar' ? 'الطلبات' : 'Orders'} value={`${totalOrders}`} icon={<Package className="h-4 w-4" />}/>
+        <KpiCard title={language === 'ar' ? 'الطلبات' : 'Orders'} value={`${totalOrdersCount}`} icon={<Package className="h-4 w-4" />}/>
         <KpiCard title={language === 'ar' ? 'متوسط الطلب' : 'Avg. Order'} value={formatCurrency(avgOrderValue, language)} icon={<BarChart className="h-4 w-4" />}/>
         <KpiCard title={language === 'ar' ? 'المستخدمون' : 'Active Users'} value={`+${activeUsersCount}`} icon={<Users className="h-4 w-4" />}/>
       </div>
@@ -172,17 +249,38 @@ export default function DashboardPage() {
         <SalesChart data={salesByMonth} />
         <OrdersByStatusChart data={ordersByStatus} />
         <PeakTimeChart data={peakTimeData} />
+        
         <Card>
             <CardHeader><CardTitle>{language === 'ar' ? 'أفضل الوسطاء' : 'Top Moderators'}</CardTitle></CardHeader>
-            <CardContent><div className="space-y-8">{topModerators.map((u) => (
-                <div key={u.id} className="flex items-center">
-                    <Avatar className="h-9 w-9"><AvatarImage src={u.avatarUrl}/><AvatarFallback>{u.name.charAt(0)}</AvatarFallback></Avatar>
-                    <div className="ms-4 text-start"><p className="text-sm font-medium">{u.name}</p><p className="text-xs text-muted-foreground">{u.email}</p></div>
-                    <div className="ms-auto font-medium">+{u.orderCount}</div>
+            <CardContent>
+                <div className="space-y-6">
+                    {topModerators.map((u) => (
+                        <div key={u.id} className="flex items-center">
+                            <Avatar className="h-9 w-9">
+                                <AvatarImage src={u.avatarUrl}/>
+                                <AvatarFallback>{u.name.charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            <div className="ms-4 text-start">
+                                <p className="text-sm font-medium">{u.name}</p>
+                                <p className="text-xs text-muted-foreground">@{u.username}</p>
+                            </div>
+                            <div className="ms-auto font-medium text-sm">
+                                {u.orderCount} {language === 'ar' ? 'طلب' : 'orders'}
+                            </div>
+                        </div>
+                    ))}
+                    {topModerators.length === 0 && (
+                        <p className="text-sm text-muted-foreground text-center py-8">
+                            {language === 'ar' ? 'لا يوجد بيانات للوسطاء' : 'No moderator data'}
+                        </p>
+                    )}
                 </div>
-            ))}</div></CardContent>
-          </Card>
-        <div className="lg:col-span-2"><TopProductsCard data={topProducts} /></div>
+            </CardContent>
+        </Card>
+
+        <div className="lg:col-span-2">
+            <TopProductsCard data={topProducts} />
+        </div>
       </div>
     </div>
   );
