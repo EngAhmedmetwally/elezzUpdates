@@ -101,14 +101,14 @@ export default function DashboardPage() {
     if (!isSuperAdmin) {
         if (user.governorateId && user.governorateId !== 'all') {
             // Force filter to user's assigned governorate
-            result = result.filter(order => order.governorateId === user.governorateId);
+            result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
         } else if (selectedGovId !== 'all') {
             // Apply selected filter if they have 'all' access (rare for non-super-admins)
-            result = result.filter(order => order.governorateId === selectedGovId);
+            result = result.filter(order => (order.governorateId || "alex") === selectedGovId);
         }
     } else if (selectedGovId !== 'all') {
         // Super Admin using the UI filter
-        result = result.filter(order => order.governorateId === selectedGovId);
+        result = result.filter(order => (order.governorateId || "alex") === selectedGovId);
     }
 
     // 2. Personnel visibility logic
@@ -123,7 +123,7 @@ export default function DashboardPage() {
          }
     }
     
-    return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    return result.sort((a, b) => a.createdAt.localeCompare(a.createdAt));
   }, [rawCachedOrders, user, fromDate, toDate, selectedGovId, isSuperAdmin]);
 
   const toggleStatus = (status: OrderStatus) => {

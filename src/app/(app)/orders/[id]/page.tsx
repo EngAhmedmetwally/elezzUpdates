@@ -103,11 +103,11 @@ export default function OrderDetailsPage() {
   const canEditStatus = (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin';
 
   const currentBranchName = React.useMemo(() => {
-    if (!authUser) return "";
-    if (authUser.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
-    const gov = governorates?.find(g => g.id === authUser.governorateId);
-    return gov?.name || authUser.governorateId || "";
-  }, [authUser, governorates, language]);
+    if (!authUser || !order) return "";
+    const govId = order.governorateId || "alex"; // Default to Alexandria for legacy orders
+    const gov = governorates?.find(g => g.id === govId);
+    return gov?.name || govId || "";
+  }, [authUser, order, governorates, language]);
   
   const availableStatuses = React.useMemo(() => {
     if (!order || !canEditStatus || !orderStatuses?.length) return [];

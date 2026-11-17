@@ -65,7 +65,7 @@ export const getOrderColumns = (language: 'ar' | 'en', governorates: Governorate
     accessorKey: "governorateId",
     header: () => <div className="text-start">{language === 'ar' ? "المحافظة" : "Governorate"}</div>,
     cell: ({ row }) => {
-      const govId = row.original.governorateId;
+      const govId = row.original.governorateId || "alex"; // Default to Alexandria for legacy orders
       const gov = governorates.find(g => g.id === govId);
       return <div className="text-start font-medium text-xs">{gov?.name || govId || '-'}</div>;
     },

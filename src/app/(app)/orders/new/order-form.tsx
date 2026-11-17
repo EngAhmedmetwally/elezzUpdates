@@ -128,7 +128,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
             customerPhone1: orderToEdit.customerPhone1,
             customerPhone2: orderToEdit.customerPhone2 || "",
             customerAddress: orderToEdit.customerAddress,
-            governorateId: orderToEdit.governorateId,
+            governorateId: orderToEdit.governorateId || "alex",
             zoning: orderToEdit.zoning,
             adTypeName: orderToEdit.adTypeName || "",
             paymentMethod: orderToEdit.paymentMethod || "نقدي عند الاستلام",
@@ -460,7 +460,10 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                     )}/>
                     <FormField control={form.control} name="governorateId" render={({ field }) => (
                         <FormItem>
-                            <FormLabel>{language === 'ar' ? 'المحافظة' : 'Governorate'}</FormLabel>
+                            <FormLabel className="dark:text-yellow-400">
+                                {language === 'ar' ? 'المحافظة' : 'Governorate'}
+                                <span className="text-destructive ms-1">*</span>
+                            </FormLabel>
                             <Select onValueChange={field.onChange} value={field.value}>
                                 <FormControl>
                                     <SelectTrigger><SelectValue placeholder="اختر المحافظة" /></SelectTrigger>

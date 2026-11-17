@@ -96,11 +96,11 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
   const receiptSettings = receiptSettingsCollection?.[0] || null;
 
   const currentBranchName = React.useMemo(() => {
-    if (!authUser) return "";
-    if (authUser.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
-    const gov = governorates?.find(g => g.id === authUser.governorateId);
-    return gov?.name || authUser.governorateId || "";
-  }, [authUser, governorates, language]);
+    if (!authUser || !order) return "";
+    const govId = order.governorateId || "alex"; // Legacy support
+    const gov = governorates?.find(g => g.id === govId);
+    return gov?.name || govId || "";
+  }, [authUser, order, governorates, language]);
 
   const availableStatuses = React.useMemo(() => {
     if (!order || !canEditStatus || !orderStatuses?.length) return [];
@@ -229,7 +229,7 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
                 </p>
             </div>
         </div>
-        <Button variant="ghost" size="icon" onClose={onClose} className="h-8 w-8">✕</Button>
+        <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8">✕</Button>
       </div>
 
       <ScrollArea className="flex-1">
@@ -482,7 +482,7 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
                 <DialogFooter className="p-6 border-t bg-background">
                     <Button variant="outline" onClick={() => setIsSharePreviewOpen(false)}>{language === 'ar' ? 'إلغاء' : 'Cancel'}</Button>
                     <Button onClick={executeSharing} disabled={isSharing}>
-                        {isSharing ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Share2 className="me-2 h-4 w-4" />}
+                        {isSharing ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4 mr-2" />}
                         {language === 'ar' ? 'تأكيد وإرسال' : 'Confirm & Send'}
                     </Button>
                 </DialogFooter>

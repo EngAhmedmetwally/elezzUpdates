@@ -83,7 +83,7 @@ export default function OrdersPage() {
         
         // Governorate Filter (Prevent cross-province processing)
         if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
-            result = result.filter(order => order.governorateId === user.governorateId);
+            result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
         }
 
         const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
