@@ -50,11 +50,11 @@ export default function OrdersPage() {
   }, [database]);
 
   const { data: allOrders, isLoading } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   
   useRealtimeCachedCollection<Product>('products');
   useRealtimeCachedCollection<ShippingZone>('shipping-zones');
   useRealtimeCachedCollection<Customer & {id: string}>('customers');
-  useRealtimeCachedCollection<Governorate>('governorates');
 
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
@@ -63,7 +63,14 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [visibleCount, setVisibleCount] = React.useState(25);
 
-  const columns = React.useMemo(() => getOrderColumns(language, () => {}), [language]);
+  const currentBranchName = React.useMemo(() => {
+    if (!user) return "";
+    if (user.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
+    const gov = governorates?.find(g => g.id === user.governorateId);
+    return gov?.name || user.governorateId || "";
+  }, [user, governorates, language]);
+
+  const columns = React.useMemo(() => getOrderColumns(language, governorates || [], () => {}), [language, governorates]);
   
   const filteredOrders = React.useMemo(() => {
     if (!allOrders) return [];
@@ -154,11 +161,12 @@ export default function OrdersPage() {
     <div>
       <PageHeader 
         title={
-          language === 'ar' ? (
-            <span className="text-orange-600">الطلبات</span>
-          ) : (
-            <span className="text-orange-600">Orders</span>
-          )
+          <div className="flex flex-col">
+            <span className="text-orange-600">{language === 'ar' ? 'الطلبات' : 'Orders'}</span>
+            <span className="text-xs font-normal text-muted-foreground mt-1">
+              {language === 'ar' ? 'الفرع:' : 'Branch:'} {currentBranchName}
+            </span>
+          </div>
         }
       >
         <Dialog open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen}>

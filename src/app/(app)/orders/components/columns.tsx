@@ -2,7 +2,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import type { Order, OrderItem } from "@/lib/types";
+import type { Order, OrderItem, Governorate } from "@/lib/types";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusBadge } from "@/components/status-badge";
 import { RowActions } from "./row-actions";
@@ -10,7 +10,7 @@ import { ArrowUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 
-export const getOrderColumns = (language: 'ar' | 'en', onUpdate: () => void): ColumnDef<Order>[] => [
+export const getOrderColumns = (language: 'ar' | 'en', governorates: Governorate[], onUpdate: () => void): ColumnDef<Order>[] => [
   {
     id: "select",
     header: ({ table }) => (
@@ -60,6 +60,15 @@ export const getOrderColumns = (language: 'ar' | 'en', onUpdate: () => void): Co
         </div>
       );
     }
+  },
+  {
+    accessorKey: "governorateId",
+    header: () => <div className="text-start">{language === 'ar' ? "المحافظة" : "Governorate"}</div>,
+    cell: ({ row }) => {
+      const govId = row.original.governorateId;
+      const gov = governorates.find(g => g.id === govId);
+      return <div className="text-start font-medium text-xs">{gov?.name || govId || '-'}</div>;
+    },
   },
   {
     accessorKey: "status",
