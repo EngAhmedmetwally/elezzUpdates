@@ -25,8 +25,8 @@ import { Switch } from "@/components/ui/switch";
 
 const productFormSchema = z.object({
   name: z.string().min(1, "اسم المنتج مطلوب"),
-  price: z.coerce.number().min(0, "السعر مطلوب"),
-  weight: z.coerce.number().optional(),
+  price: z.coerce.number().min(0.01, "السعر مطلوب ويجب أن يكون أكبر من صفر"),
+  weight: z.coerce.number().min(0.001, "الوزن مطلوب ويجب أن يكون أكبر من صفر"),
   sku: z.string().optional(),
   isActive: z.boolean().default(true),
 });
@@ -74,7 +74,7 @@ export function ProductForm({ onSuccess, productToEdit }: ProductFormProps) {
 
             updates[`/products/${productToEdit.id}/name`] = data.name;
             updates[`/products/${productToEdit.id}/price`] = data.price;
-            updates[`/products/${productToEdit.id}/weight`] = data.weight || 0;
+            updates[`/products/${productToEdit.id}/weight`] = data.weight;
             updates[`/products/${productToEdit.id}/sku`] = data.sku || "";
             updates[`/products/${productToEdit.id}/isActive`] = data.isActive;
             updates[`/products/${productToEdit.id}/updatedAt`] = new Date().toISOString();
@@ -94,7 +94,7 @@ export function ProductForm({ onSuccess, productToEdit }: ProductFormProps) {
             }
 
             const oldWeight = productToEdit.weight || 0;
-            const newWeight = data.weight || 0;
+            const newWeight = data.weight;
             if (newWeight !== oldWeight) {
                 const historyKey = push(child(productRef, 'history')).key;
                  if (historyKey) {
@@ -116,7 +116,7 @@ export function ProductForm({ onSuccess, productToEdit }: ProductFormProps) {
             const newProductData = {
                 name: data.name,
                 price: data.price,
-                weight: data.weight || 0,
+                weight: data.weight,
                 sku: data.sku || "",
                 isActive: data.isActive,
                 createdAt: new Date().toISOString(),
@@ -139,7 +139,10 @@ export function ProductForm({ onSuccess, productToEdit }: ProductFormProps) {
           name="name"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{language === 'ar' ? 'اسم المنتج' : 'Product Name'}</FormLabel>
+              <FormLabel>
+                {language === 'ar' ? 'اسم المنتج' : 'Product Name'}
+                <span className="text-destructive ms-1">*</span>
+              </FormLabel>
               <FormControl>
                 <Input placeholder={language === 'ar' ? 'مثال: جبنة قريش' : 'e.g. Cottage Cheese'} {...field} />
               </FormControl>
@@ -153,7 +156,10 @@ export function ProductForm({ onSuccess, productToEdit }: ProductFormProps) {
               name="price"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{language === 'ar' ? 'السعر' : 'Price'}</FormLabel>
+                  <FormLabel>
+                    {language === 'ar' ? 'السعر' : 'Price'}
+                    <span className="text-destructive ms-1">*</span>
+                  </FormLabel>
                   <FormControl>
                     <Input type="number" step="any" placeholder="0.00" {...field} />
                   </FormControl>
@@ -166,7 +172,10 @@ export function ProductForm({ onSuccess, productToEdit }: ProductFormProps) {
               name="weight"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{language === 'ar' ? 'الوزن (كجم)' : 'Weight (kg)'}</FormLabel>
+                  <FormLabel>
+                    {language === 'ar' ? 'الوزن (كجم)' : 'Weight (kg)'}
+                    <span className="text-destructive ms-1">*</span>
+                  </FormLabel>
                   <FormControl>
                     <Input type="number" step="any" placeholder="0.0" {...field} value={field.value ?? ''} />
                   </FormControl>
