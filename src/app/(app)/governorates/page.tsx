@@ -63,7 +63,9 @@ export default function GovernoratesPage() {
   const { toast } = useToast();
   const database = useDatabase();
   const { user } = useUser();
-  const isAdmin = user?.role === 'Admin' || user?.email === 'emergency.admin@elezz.com';
+  
+  // Strictly restricted to the Singleton Admin Account
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
 
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = React.useState(false);
@@ -78,7 +80,7 @@ export default function GovernoratesPage() {
 
   // Default "Alexandria" if empty
   React.useEffect(() => {
-    if (!isLoading && governorates.length === 0 && database && isAdmin) {
+    if (!isLoading && governorates.length === 0 && database && isSuperAdmin) {
         const alexRef = ref(database, 'governorates/alex');
         set(alexRef, {
             id: 'alex',
@@ -86,7 +88,7 @@ export default function GovernoratesPage() {
             createdAt: new Date().toISOString()
         });
     }
-  }, [isLoading, governorates, database, language, isAdmin]);
+  }, [isLoading, governorates, database, language, isSuperAdmin]);
 
   React.useEffect(() => {
     if (selectedGov) {
@@ -96,12 +98,12 @@ export default function GovernoratesPage() {
     }
   }, [selectedGov, form]);
 
-  if (!isAdmin) {
+  if (!isSuperAdmin) {
     return (
         <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
             <ShieldAlert className="h-16 w-16 text-destructive" />
             <h2 className="text-2xl font-bold">{language === 'ar' ? 'غير مصرح' : 'Unauthorized'}</h2>
-            <p className="text-muted-foreground">{language === 'ar' ? 'هذه الشاشة مخصصة للمديرين فقط.' : 'This screen is for admins only.'}</p>
+            <p className="text-muted-foreground">{language === 'ar' ? 'هذه الشاشة مخصصة للمسؤول الرئيسي فقط.' : 'This screen is for the super admin only.'}</p>
         </div>
     );
   }

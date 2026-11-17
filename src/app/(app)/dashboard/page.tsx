@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const { language } = useLanguage();
   const database = useDatabase();
   const { user } = useUser();
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
   
   // Default to current month
   const [fromDate, setFromDate] = React.useState<Date | undefined>(startOfMonth(new Date()));
@@ -71,12 +72,15 @@ export default function DashboardPage() {
   const { data: users, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
 
-  // Handle Initial User Governorate Restriction
+  // Logic: Only Super Admin can change the Governorate filter.
+  // Regular Admins and other staff are locked to their assigned governorate.
   React.useEffect(() => {
-    if (user && user.governorateId && user.governorateId !== 'all') {
-      setSelectedGovId(user.governorateId);
+    if (user && user.governorateId) {
+      if (!isSuperAdmin && user.governorateId !== 'all') {
+          setSelectedGovId(user.governorateId);
+      }
     }
-  }, [user]);
+  }, [user, isSuperAdmin]);
 
   // Filter based on governorate, status, and date range
   const filteredOrders = React.useMemo(() => {
@@ -91,19 +95,27 @@ export default function DashboardPage() {
         return orderTime >= fromTime && orderTime <= toTime;
     });
 
-    const isAdmin = user.role === 'Admin' || user.email === 'emergency.admin@elezz.com';
+    const isAdminRole = user.role === 'Admin';
     
-    // Governorate visibility filter (Security)
-    if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
-        result = result.filter(order => order.governorateId === user.governorateId);
+    // 1. Governorate restriction logic
+    if (!isSuperAdmin) {
+        if (user.governorateId && user.governorateId !== 'all') {
+            // Force filter to user's assigned governorate
+            result = result.filter(order => order.governorateId === user.governorateId);
+        } else if (selectedGovId !== 'all') {
+            // Apply selected filter if they have 'all' access (rare for non-super-admins)
+            result = result.filter(order => order.governorateId === selectedGovId);
+        }
     } else if (selectedGovId !== 'all') {
-        // Dashboard Filter (UI)
+        // Super Admin using the UI filter
         result = result.filter(order => order.governorateId === selectedGovId);
     }
 
+    // 2. Personnel visibility logic
     const canSeeAll = user.orderVisibility === 'all' || (user.role === 'Moderator' && user.orderVisibility !== 'own');
+    const isBoss = isSuperAdmin || isAdminRole;
 
-    if (!isAdmin && !canSeeAll) {
+    if (!isBoss && !canSeeAll) {
          if (user.role === 'Moderator') {
              result = result.filter(order => order.moderatorId === user.id);
          } else if (user.role === 'Courier') {
@@ -112,7 +124,7 @@ export default function DashboardPage() {
     }
     
     return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  }, [rawCachedOrders, user, fromDate, toDate, selectedGovId]);
+  }, [rawCachedOrders, user, fromDate, toDate, selectedGovId, isSuperAdmin]);
 
   const toggleStatus = (status: OrderStatus) => {
     const newSet = new Set(selectedStatuses);
@@ -137,7 +149,7 @@ export default function DashboardPage() {
   const avgOrderValue = totalOrdersCount > 0 ? totalSales / totalOrdersCount : 0;
   const activeUsersCount = users ? users.filter(u => u.status === 'نشط').length : 0;
 
-  // Chart: Orders by Status
+  // Charts processing...
   const ordersByStatus = React.useMemo(() => {
     const counts = (filteredOrders || []).reduce((acc, order) => {
         if(order.status) acc[order.status] = (acc[order.status] || 0) + 1;
@@ -146,7 +158,6 @@ export default function DashboardPage() {
     return Object.entries(counts).map(([name, value]) => ({ name, value }));
   }, [filteredOrders]);
 
-  // Chart: Sales by Month/Period
   const salesByMonth = React.useMemo(() => {
       const map = revenueOrders.reduce((acc, order) => {
           if (!order.createdAt) return acc;
@@ -165,7 +176,6 @@ export default function DashboardPage() {
         .map(([_, data]) => ({ month: data.label, sales: data.sales }));
   }, [revenueOrders, language]);
 
-  // Top Moderators
   const topModerators = React.useMemo(() => {
     if (!users || !filteredOrders) return [];
     const counts = filteredOrders.reduce((acc, order) => {
@@ -178,7 +188,6 @@ export default function DashboardPage() {
       .sort((a, b) => b.orderCount - a.orderCount).slice(0, 5);
   }, [users, filteredOrders]);
   
-  // Peak Time Data
   const peakTimeData = React.useMemo(() => {
     const hours = Array(24).fill(0);
     filteredOrders.forEach(order => {
@@ -190,7 +199,6 @@ export default function DashboardPage() {
     return hours.map((count, index) => ({ hour: `${index}:00`, orders: count }));
   }, [filteredOrders]);
 
-  // Top Products
   const topProducts = React.useMemo(() => {
     const counts = revenueOrders.reduce((acc, order) => {
         const items: OrderItem[] = Array.isArray(order.items) ? order.items : Object.values(order.items || {});
@@ -211,14 +219,15 @@ export default function DashboardPage() {
     );
   }
 
-  const isGovFilterDisabled = user?.governorateId && user.governorateId !== 'all';
+  // Filter is disabled for anyone who isn't the Super Admin
+  const isGovFilterDisabled = !isSuperAdmin;
 
   return (
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'متابعه الاعمال' : 'Business Overview'} showBackButton={false} />
 
       <div className="flex flex-wrap items-center gap-4">
-        {/* Governorate Filter */}
+        {/* Governorate Filter - Restricted Access */}
         <div className="w-full sm:w-64">
            <div className="flex items-center gap-2 mb-1">
              <MapPin className="h-4 w-4 text-muted-foreground" />
@@ -229,7 +238,7 @@ export default function DashboardPage() {
               onValueChange={setSelectedGovId}
               disabled={isGovFilterDisabled}
            >
-              <SelectTrigger>
+              <SelectTrigger className={isGovFilterDisabled ? "bg-muted/50 opacity-80" : ""}>
                 <SelectValue placeholder={language === 'ar' ? 'كل المحافظات' : 'All Governorates'} />
               </SelectTrigger>
               <SelectContent>
@@ -242,11 +251,11 @@ export default function DashboardPage() {
         </div>
 
         <div className="w-full sm:w-auto">
-            <div className="mb-1 h-4" /> {/* Spacer to align with Select */}
+            <div className="mb-1 h-4" />
             <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
         </div>
         <div className="w-full sm:w-auto">
-            <div className="mb-1 h-4" /> {/* Spacer */}
+            <div className="mb-1 h-4" />
             <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
         </div>
         
@@ -288,7 +297,7 @@ export default function DashboardPage() {
               </PopoverContent>
           </Popover>
 
-          <Button variant="ghost" size="icon" onClick={() => { setFromDate(startOfMonth(new Date())); setToDate(endOfMonth(new Date())); setSelectedGovId(user?.governorateId || 'all'); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
+          <Button variant="ghost" size="icon" onClick={() => { setFromDate(startOfMonth(new Date())); setToDate(endOfMonth(new Date())); if(isSuperAdmin) setSelectedGovId('all'); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
               <RefreshCw className="h-4 w-4" />
           </Button>
         </div>

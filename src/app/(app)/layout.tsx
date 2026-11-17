@@ -83,10 +83,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   
   const { user, isUserLoading } = useUser();
   const isHomePage = pathname === '/home';
-  const isAdmin = user?.email === 'emergency.admin@elezz.com' || user?.role === 'Admin';
-  const showSidebar = isAdmin || !isHomePage;
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
+  const isAdminRole = user?.role === 'Admin';
+  const showSidebar = isSuperAdmin || isAdminRole || !isHomePage;
 
-  // Aggressive fix for "Screen Freezing" by forcing pointer-events and removing aria-hidden
   useEffect(() => {
     const cleanup = () => {
       document.body.style.pointerEvents = 'auto';
@@ -121,14 +121,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   const visibleNavItems = React.useMemo(() => {
-    if (isAdmin) return navItems;
-    if (!user?.permissions) return [];
-
-    const permissions = user.permissions as any;
+    if (!user) return [];
 
     return navItems.map(item => {
-        // Governorates screen is strictly for Admins only
-        if (item.id === 'governorates') return null;
+        // Governorates screen is strictly for the SUPER Admin only
+        if (item.id === 'governorates') {
+            return isSuperAdmin ? item : null;
+        }
+
+        // Admins see everything else (except governorates which was handled above)
+        if (isSuperAdmin || isAdminRole) return item;
+
+        // For Moderators/Couriers, use granular permissions
+        if (!user.permissions) return null;
+        const permissions = user.permissions as any;
 
         if (item.id === 'reports' && item.children) {
             if (!permissions.reports) return null;
@@ -146,7 +152,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         return null;
     }).filter((item): item is NonNullable<typeof item> => item !== null);
 
-  }, [user, isAdmin]);
+  }, [user, isSuperAdmin, isAdminRole]);
 
   React.useEffect(() => {
     if (!isUserLoading && !user) {
