@@ -35,33 +35,33 @@ export default function AppHeader() {
   return (
     <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm print-hidden">
       <div className="flex h-16 items-center px-4 md:px-8">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
             {showSidebarTrigger && <SidebarTrigger className="md:hidden" />}
             <div className="hidden md:block font-bold text-lg">العز ماركت</div>
         </div>
 
-        {/* User Status Center Badge */}
-        <div className="flex-1 flex justify-center items-center">
+        {/* User Status Center Badge - Visible on Mobile and Desktop */}
+        <div className="flex-1 flex justify-center items-center px-2 min-w-0">
             {user && (
-                <div className="hidden sm:flex items-center gap-4 px-4 py-1.5 bg-primary/5 rounded-full border border-primary/20 shadow-sm">
-                    <div className="flex items-center gap-2">
-                        <div className="p-1 bg-primary/10 rounded-full">
-                            <UserIcon className="h-3 w-3 text-primary" />
+                <div className="flex items-center gap-2 sm:gap-4 px-2 sm:px-4 py-1 sm:py-1.5 bg-primary/5 rounded-full border border-primary/20 shadow-sm max-w-full">
+                    <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="p-0.5 sm:p-1 bg-primary/10 rounded-full shrink-0">
+                            <UserIcon className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-primary" />
                         </div>
-                        <span className="text-xs font-bold truncate max-w-[120px]">{user.name}</span>
+                        <span className="text-[10px] sm:text-xs font-bold truncate max-w-[70px] sm:max-w-[120px]">{user.name}</span>
                     </div>
-                    <div className="w-px h-3 bg-border" />
-                    <div className="flex items-center gap-2">
-                        <div className="p-1 bg-orange-100 dark:bg-orange-900/30 rounded-full">
-                            <MapPin className="h-3 w-3 text-orange-600" />
+                    <div className="w-px h-3 bg-border shrink-0" />
+                    <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+                        <div className="p-0.5 sm:p-1 bg-orange-100 dark:bg-orange-900/30 rounded-full shrink-0">
+                            <MapPin className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-orange-600" />
                         </div>
-                        <span className="text-xs font-bold text-orange-600 truncate max-w-[120px]">{userBranchName}</span>
+                        <span className="text-[10px] sm:text-xs font-bold text-orange-600 truncate max-w-[70px] sm:max-w-[120px]">{userBranchName}</span>
                     </div>
                 </div>
             )}
         </div>
 
-        <div className="ml-auto flex items-center space-x-2 rtl:space-x-reverse">
+        <div className="ml-auto flex items-center space-x-1 sm:space-x-2 rtl:space-x-reverse shrink-0">
           <ConnectionStatus />
           <div className="hidden items-center space-x-2 md:flex rtl:space-x-reverse">
             <LanguageToggle />
