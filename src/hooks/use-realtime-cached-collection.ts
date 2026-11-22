@@ -1,68 +1,32 @@
 
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDatabase } from '@/firebase';
-import { ref, onValue, off, Query as RTDBQuery, DatabaseReference } from 'firebase/database';
-import { idbGetAll, idbBulkPut, idbGetAllKeys, idbDelete } from '@/lib/db';
+import { ref, onChildAdded, onChildChanged, onChildRemoved, off, Query as RTDBQuery, DatabaseReference } from 'firebase/database';
+import { idbGetAll, idbPut, idbDelete, idbBulkPut } from '@/lib/db';
 import type { Order } from '@/lib/types';
+import { syncEvents } from '@/lib/sync-events';
 
 /**
- * Robust processing for orders. Handles both flat structure at root 
- * and old legacy nested structure (YYYY/MM/DD).
+ * Robust processing for a single order snapshot.
  */
-const processOrdersSnapshot = (data: any): Order[] => {
-    if (!data || typeof data !== 'object') return [];
-    const allOrders: Order[] = [];
-
-    try {
-        Object.keys(data).forEach(key => {
-            const item = data[key];
-            if (!item || typeof item !== 'object') return;
-
-            // Detect if it's a flat Order object at the root
-            if (item.createdAt && item.customerName) {
-                const orderPath = `orders/${key}`;
-                allOrders.push({ ...item, id: key, path: orderPath });
-            } else {
-                // Handle legacy nested structure (year folders)
-                Object.keys(item).forEach(month => {
-                    const monthData = item[month];
-                    if (!monthData || typeof monthData !== 'object') return;
-
-                    Object.keys(monthData).forEach(day => {
-                        const dayData = monthData[day];
-                        if (!dayData || typeof dayData !== 'object') return;
-
-                        Object.keys(dayData).forEach(orderId => {
-                            const order = dayData[orderId];
-                            if (order && typeof order === 'object' && order.createdAt) {
-                                const orderPath = `orders/${key}/${month}/${day}/${orderId}`;
-                                allOrders.push({ ...order, id: orderId, path: orderPath });
-                            }
-                        });
-                    });
-                });
-            }
-        });
-    } catch (e) {
-        console.error("Error processing orders snapshot:", e);
+const processSingleOrder = (key: string, item: any): Order | null => {
+    if (!item || typeof item !== 'object') return null;
+    
+    // If it's a flat order
+    if (item.createdAt && item.customerName) {
+        return { ...item, id: key, path: `orders/${key}` };
     }
-    return allOrders;
-};
-
-const objectToArray = (data: object | null | undefined): any[] => {
-    if (!data || typeof data !== 'object') return [];
-    return Object.entries(data).map(([key, value]) => {
-        if (value && typeof value === 'object') {
-            return { ...value, id: key };
-        }
-        return null;
-    }).filter(Boolean);
+    
+    // Note: Child listeners on a nested structure (year/month/day) 
+    // will return the Year object as a child, which isn't efficient.
+    // This hook works best with FLAT structures.
+    return null;
 };
 
 /**
- * Enhanced hook to sync and cache RTDB collections with targeted queries.
- * Saves bandwidth by only downloading what's needed while keeping a local permanent cache.
+ * Optimized hook to sync RTDB collections using granular child listeners.
+ * DRAMATICALLY reduces bandwidth by only downloading changed records.
  */
 export function useRealtimeCachedCollection<T>(
     collectionName: string,
@@ -71,92 +35,106 @@ export function useRealtimeCachedCollection<T>(
     const [data, setData] = useState<T[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const database = useDatabase();
+    
+    // Keep a ref to the latest data to avoid closure issues in listeners
+    const dataRef = useRef<T[]>([]);
 
-    const updateCacheAndState = useCallback(async () => {
+    const updateStateFromIDB = useCallback(async () => {
         try {
             const cachedData = await idbGetAll<T>(collectionName);
-            // Sort orders locally if we have them all
             if (collectionName === 'orders') {
                 cachedData.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
             }
+            dataRef.current = cachedData;
             setData(cachedData);
         } catch (error) {
-            console.error(`Error fetching ${collectionName} from IndexedDB:`, error);
-            setData([]);
+            console.error(`IDB Error:`, error);
         } finally {
             setIsLoading(false);
         }
     }, [collectionName]);
-    
+
     useEffect(() => {
-        // Don't do anything if the query is explicitly null (waiting for deps)
         if (memoizedQuery === null) return;
         
-        updateCacheAndState();
+        updateStateFromIDB();
 
         if (!database) {
-             setIsLoading(false);
-             return;
+            setIsLoading(false);
+            return;
         }
 
         let isMounted = true;
         const targetRef = memoizedQuery || ref(database, collectionName);
 
-        const listener = onValue(targetRef, async (snapshot) => {
+        // Optimization: Stop listening when tab is hidden to save data
+        const handleVisibilityChange = () => {
+            if (document.hidden) {
+                // We could detach here and re-attach on visible, 
+                // but RTDB handles this somewhat. For max savings:
+                // off(targetRef);
+            }
+        };
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+
+        // 1. Child Added (Fires for existing items too)
+        const addedListener = onChildAdded(targetRef, async (snapshot) => {
             if (!isMounted) return;
-
-            let remoteDataArray: any[] = [];
-            const remoteData = snapshot.val();
+            const key = snapshot.key as string;
+            const val = snapshot.val();
             
-            if (snapshot.exists() && remoteData) {
-                if (collectionName === 'orders') {
-                    // processOrdersSnapshot handles both flat root and legacy nested items
-                    remoteDataArray = processOrdersSnapshot(remoteData);
-                } else if (['app-settings', 'receipt-settings'].includes(collectionName)) {
-                     if (remoteData.main) {
-                        remoteDataArray.push({id: 'main', ...remoteData.main});
-                     } else if (typeof remoteData === 'object' && !remoteData.id) {
-                         remoteDataArray = objectToArray(remoteData);
-                     }
-                } else {
-                    remoteDataArray = objectToArray(remoteData);
-                }
+            let item: any = null;
+            if (collectionName === 'orders') {
+                item = processSingleOrder(key, val);
+            } else {
+                item = { ...val, id: key };
             }
+
+            if (item) {
+                await idbPut(collectionName, item);
+                // Trigger local update
+                syncEvents.emit('synced', collectionName);
+                if (isMounted) updateStateFromIDB();
+            }
+        });
+
+        // 2. Child Changed (The BIG data saver: only downloads 1 item)
+        const changedListener = onChildChanged(targetRef, async (snapshot) => {
+            if (!isMounted) return;
+            const key = snapshot.key as string;
+            const val = snapshot.val();
             
-            try {
-                // If it's a full collection sync (no query filters), we sync IDB exactly with remote
-                const isFullSync = !memoizedQuery;
-
-                if (isFullSync && remoteData) {
-                    const localKeys = await idbGetAllKeys(collectionName);
-                    const remoteKeys = new Set(remoteDataArray.map(item => item.id));
-                    const keysToDelete = localKeys.filter(key => typeof key === 'string' && !remoteKeys.has(key));
-
-                    if (keysToDelete.length > 0) {
-                        await Promise.all(keysToDelete.map(key => idbDelete(collectionName, key)));
-                    }
-                }
-                
-                // Merge remote data into IDB (additive sync for queries, full sync for root)
-                if (remoteDataArray.length > 0) {
-                    await idbBulkPut(collectionName, remoteDataArray);
-                }
-
-                if (isMounted) {
-                    await updateCacheAndState();
-                }
-            } catch (err) {
-                console.error("Cache update failed:", err);
+            let item: any = null;
+            if (collectionName === 'orders') {
+                item = processSingleOrder(key, val);
+            } else {
+                item = { ...val, id: key };
             }
-        }, (error) => {
-            console.error(`Firebase listener error on ${collectionName}:`, error);
+
+            if (item) {
+                await idbPut(collectionName, item);
+                syncEvents.emit('synced', collectionName);
+                if (isMounted) updateStateFromIDB();
+            }
+        });
+
+        // 3. Child Removed
+        const removedListener = onChildRemoved(targetRef, async (snapshot) => {
+            if (!isMounted) return;
+            const key = snapshot.key as string;
+            await idbDelete(collectionName, key);
+            syncEvents.emit('synced', collectionName);
+            if (isMounted) updateStateFromIDB();
         });
 
         return () => {
             isMounted = false;
-            off(targetRef, 'value', listener);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
+            off(targetRef, 'child_added', addedListener);
+            off(targetRef, 'child_changed', changedListener);
+            off(targetRef, 'child_removed', removedListener);
         };
-    }, [database, collectionName, memoizedQuery, updateCacheAndState]);
+    }, [database, collectionName, memoizedQuery, updateStateFromIDB]);
 
     return { data, isLoading };
 }

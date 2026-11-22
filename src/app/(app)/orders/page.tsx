@@ -45,9 +45,11 @@ export default function OrdersPage() {
   const { user } = useUser();
   const database = useDatabase();
 
+  // OPTIMIZATION: Reduce limit from 500 to 200 for real-time sync.
+  // This saves significant bandwidth on mobile and busy systems.
   const ordersQuery = useMemoFirebase(() => {
     if (!database) return null;
-    return query(ref(database, 'orders'), limitToLast(500));
+    return query(ref(database, 'orders'), limitToLast(200));
   }, [database]);
 
   const { data: allOrders, isLoading } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
@@ -89,12 +91,10 @@ export default function OrdersPage() {
 
     // 1. Governorate & Personnel Visibility
     if (user) {
-        // First Level: Hard restriction by user's assigned governorate (if not 'all')
         if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
             result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
         }
 
-        // Second Level: User-selected filter (for multi-gov users)
         if (hasMultiGovAccess && govFilter !== 'all') {
             result = result.filter(order => (order.governorateId || "alex") === govFilter);
         }

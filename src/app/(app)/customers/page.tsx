@@ -40,25 +40,24 @@ export default function CustomersPage() {
   const { user } = useUser();
   const isAdmin = user?.role === 'Admin';
 
-  // OPTIMIZATION: Limit RTDB listener to last 1000 items. 
-  // Most users only need recent active customers. Permanently cached in IDB.
+  // OPTIMIZATION: Limit RTDB listener to last 200 items for real-time sync.
+  // This drastically reduces initial load and background update costs.
   const customersQuery = useMemoFirebase(() => {
       if (!database) return null;
-      return query(ref(database, 'customers'), limitToLast(1000));
+      return query(ref(database, 'customers'), limitToLast(200));
   }, [database]);
 
   const { data: allCustomers, isLoading: isLoadingCustomers } = useRealtimeCachedCollection<Customer & {id: string}>('customers', customersQuery);
   
-  // We need orders to accurately display/fix counts
   const ordersQuery = useMemoFirebase(() => {
     if (!database) return null;
-    return query(ref(database, 'orders'), limitToLast(1000)); // Load more for better local stats
+    return query(ref(database, 'orders'), limitToLast(200)); 
   }, [database]);
   const { data: allOrders } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
 
   const whatsappQuery = useMemoFirebase(() => {
       if (!database) return null;
-      return query(ref(database, 'whatsapp-logs'), limitToLast(300));
+      return query(ref(database, 'whatsapp-logs'), limitToLast(100));
   }, [database]);
 
   const { data: whatsappLogs } = useRealtimeCachedCollection<any>('whatsapp-logs', whatsappQuery);
@@ -70,7 +69,6 @@ export default function CustomersPage() {
   const customersWithOrderData = React.useMemo((): CustomerWithOrderCount[] => {
     if (!allCustomers) return [];
 
-    // Map loaded orders to phones for local count verification
     const localOrderStats = new Map<string, { count: number, lastDate: string }>();
     if (allOrders) {
         allOrders.forEach(order => {
@@ -87,7 +85,6 @@ export default function CustomersPage() {
     return allCustomers.map(customer => {
         const local = localOrderStats.get(customer.customerPhone1);
         
-        // Take the max of DB metadata and what we found in local batch
         const finalCount = Math.max(customer.orderCount || 0, local?.count || 0);
         const finalDate = (local?.lastDate && (!customer.lastOrderDate || local.lastDate > customer.lastOrderDate))
             ? local.lastDate
@@ -109,7 +106,6 @@ export default function CustomersPage() {
       
       setIsRepairing(true);
       try {
-          // Fetch ALL orders for a complete repair (one-time heavy operation)
           const ordersSnap = await get(ref(database, 'orders'));
           if (!ordersSnap.exists()) {
               toast({ title: language === 'ar' ? "لا توجد طلبات" : "No orders found" });
@@ -120,7 +116,6 @@ export default function CustomersPage() {
           const allOrdersData = ordersSnap.val();
           const statsMap = new Map<string, { count: number, lastDate: string }>();
 
-          // Process all orders to build accurate map
           Object.values(allOrdersData).forEach((order: any) => {
               const phone = order.customerPhone1;
               if (!phone) return;
@@ -132,7 +127,6 @@ export default function CustomersPage() {
               statsMap.set(phone, current);
           });
 
-          // Fetch all customers to update
           const customersSnap = await get(ref(database, 'customers'));
           if (!customersSnap.exists()) return;
 
