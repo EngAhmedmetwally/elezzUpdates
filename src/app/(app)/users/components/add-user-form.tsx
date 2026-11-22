@@ -193,6 +193,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
   
   const formSchema = getUserFormSchema(isEditMode);
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+  const { data: allUsers } = useRealtimeCachedCollection<User>('users');
   
   const appSettingsRef = useMemoFirebase(() => database ? ref(database, 'app-settings/main') : null, [database]);
   const { data: appSettings } = useDoc<AppSettings>(appSettingsRef);
@@ -250,6 +251,23 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
         toast({ variant: "destructive", title: "Database error" });
         setIsSubmitting(false);
         return;
+    }
+
+    // Plan Limit Check
+    if (!isEditMode) {
+        const maxUsers = appSettings?.maxUsers || 10;
+        const currentCount = allUsers?.length || 0;
+        if (currentCount >= maxUsers) {
+            toast({ 
+                variant: "destructive", 
+                title: language === 'ar' ? "وصلت للحد الأقصى" : "Limit Reached", 
+                description: language === 'ar' 
+                    ? `لا يمكن إضافة أكثر من ${maxUsers} مستخدم في خطتك الحالية.` 
+                    : `You cannot add more than ${maxUsers} users in your current plan.` 
+            });
+            setIsSubmitting(false);
+            return;
+        }
     }
     
     let finalPermissions: any = data.permissions;

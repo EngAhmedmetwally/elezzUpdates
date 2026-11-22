@@ -65,6 +65,9 @@ export default function AdTypesPage() {
   const database = useDatabase();
   const { user } = useUser();
   
+  // Restricted access check
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
+
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = React.useState(false);
   const [selectedAdType, setSelectedAdType] = React.useState<AdType | null>(null);
@@ -89,9 +92,9 @@ export default function AdTypesPage() {
     defaultValues: { name: "" },
   });
 
-  // Default values if empty
+  // Default values if empty - only Super Admin can trigger initialization
   React.useEffect(() => {
-    if (!isLoadingTypes && (!adTypes || adTypes.length === 0) && database) {
+    if (!isLoadingTypes && (!adTypes || adTypes.length === 0) && database && isSuperAdmin) {
         const defaults = [
             { name: language === 'ar' ? 'فيس بوك' : 'Facebook' },
             { name: language === 'ar' ? 'واتساب' : 'WhatsApp' },
@@ -110,7 +113,7 @@ export default function AdTypesPage() {
         });
         update(ref(database), updates);
     }
-  }, [isLoadingTypes, adTypes, database, language]);
+  }, [isLoadingTypes, adTypes, database, language, isSuperAdmin]);
 
   React.useEffect(() => {
     if (selectedAdType) {
@@ -131,7 +134,7 @@ export default function AdTypesPage() {
   };
 
   const onSubmit = async (data: AdTypeFormValues) => {
-    if (!database) return;
+    if (!database || !isSuperAdmin) return;
     try {
       if (selectedAdType) {
         await update(ref(database, `ad-types/${selectedAdType.id}`), { name: data.name });
@@ -152,7 +155,7 @@ export default function AdTypesPage() {
   };
 
   const onDelete = async () => {
-    if (!database || !selectedAdType) return;
+    if (!database || !selectedAdType || !isSuperAdmin) return;
     try {
       await remove(ref(database, `ad-types/${selectedAdType.id}`));
       toast({ title: language === 'ar' ? 'تم الحذف' : 'Deleted Successfully' });
@@ -167,10 +170,12 @@ export default function AdTypesPage() {
   return (
     <div className="space-y-8">
       <PageHeader title={language === 'ar' ? 'أنواع الإعلانات' : 'Advertisement Types'}>
-        <Button onClick={() => handleDialogOpen(null)}>
-          <PlusCircle className="me-2 h-4 w-4" />
-          {language === 'ar' ? 'إضافة نوع جديد' : 'Add Type'}
-        </Button>
+        {isSuperAdmin && (
+            <Button onClick={() => handleDialogOpen(null)}>
+                <PlusCircle className="me-2 h-4 w-4" />
+                {language === 'ar' ? 'إضافة نوع جديد' : 'Add Type'}
+            </Button>
+        )}
       </PageHeader>
       
       <Card>
@@ -193,7 +198,7 @@ export default function AdTypesPage() {
                   <TableHead className="text-start">{language === 'ar' ? 'الاسم' : 'Name'}</TableHead>
                   <TableHead className="text-center">{language === 'ar' ? 'عدد الطلبات' : 'Order Count'}</TableHead>
                   <TableHead className="text-start">{language === 'ar' ? 'تاريخ الإضافة' : 'Created At'}</TableHead>
-                  <TableHead className="text-center w-24">{language === 'ar' ? 'إجراءات' : 'Actions'}</TableHead>
+                  {isSuperAdmin && <TableHead className="text-center w-24">{language === 'ar' ? 'إجراءات' : 'Actions'}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -207,30 +212,32 @@ export default function AdTypesPage() {
                         </Badge>
                     </TableCell>
                     <TableCell className="text-start">{new Date(type.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}</TableCell>
-                    <TableCell className="text-center">
-                       <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
-                              <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => handleDialogOpen(type)}>
-                              <Edit className="me-2 h-4 w-4" />
-                              <span>{language === 'ar' ? 'تعديل' : 'Edit'}</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteAlertOpen(type)}>
-                              <Trash2 className="me-2 h-4 w-4" />
-                              <span>{language === 'ar' ? 'حذف' : 'Delete'}</span>
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                    </TableCell>
+                    {isSuperAdmin && (
+                        <TableCell className="text-center">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8 w-8 p-0">
+                                    <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => handleDialogOpen(type)}>
+                                    <Edit className="me-2 h-4 w-4" />
+                                    <span>{language === 'ar' ? 'تعديل' : 'Edit'}</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem className="text-destructive" onClick={() => handleDeleteAlertOpen(type)}>
+                                    <Trash2 className="me-2 h-4 w-4" />
+                                    <span>{language === 'ar' ? 'حذف' : 'Delete'}</span>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </TableCell>
+                    )}
                   </TableRow>
                 ))}
                 {adTypes.length === 0 && (
                     <TableRow>
-                        <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
+                        <TableCell colSpan={isSuperAdmin ? 4 : 3} className="h-24 text-center text-muted-foreground">
                             {language === 'ar' ? 'لا توجد أنواع مسجلة.' : 'No ad types registered.'}
                         </TableCell>
                     </TableRow>
@@ -241,43 +248,47 @@ export default function AdTypesPage() {
         </CardContent>
       </Card>
       
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{selectedAdType ? (language === 'ar' ? 'تعديل' : 'Edit') : (language === 'ar' ? 'إضافة جديد' : 'Add New')}</DialogTitle>
-            </DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
-                <FormField control={form.control} name="name" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>{language === 'ar' ? 'اسم نوع الإعلان' : 'Ad Type Name'}</FormLabel>
-                    <FormControl><Input placeholder={language === 'ar' ? 'مثلاً: إعلان فيس بوك' : 'e.g. Facebook Ad'} {...field} /></FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
-                <DialogFooter>
-                  <DialogClose asChild><Button variant="outline">{language === 'ar' ? 'إلغاء' : 'Cancel'}</Button></DialogClose>
-                  <Button type="submit">{language === 'ar' ? 'حفظ' : 'Save'}</Button>
-                </DialogFooter>
-              </form>
-            </Form>
-          </DialogContent>
-      </Dialog>
-      
-      <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{language === 'ar' ? 'هل أنت متأكد؟' : 'Are you sure?'}</AlertDialogTitle>
-            <AlertDialogDescription>
-                {language === 'ar' ? 'سيتم حذف هذا النوع من القائمة. لن تتأثر الطلبات القديمة المسجلة بهذا النوع.' : 'This will remove the type from the list. Existing orders will not be affected.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{language === 'ar' ? 'إلغاء' : 'Cancel'}</AlertDialogCancel>
-            <AlertDialogAction onClick={onDelete} className="bg-destructive hover:bg-destructive/90">{language === 'ar' ? 'حذف' : 'Delete'}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {isSuperAdmin && (
+        <>
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                    <DialogTitle>{selectedAdType ? (language === 'ar' ? 'تعديل' : 'Edit') : (language === 'ar' ? 'إضافة جديد' : 'Add New')}</DialogTitle>
+                    </DialogHeader>
+                    <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
+                        <FormField control={form.control} name="name" render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>{language === 'ar' ? 'اسم نوع الإعلان' : 'Ad Type Name'}</FormLabel>
+                            <FormControl><Input placeholder={language === 'ar' ? 'مثلاً: إعلان فيس بوك' : 'e.g. Facebook Ad'} {...field} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                        )} />
+                        <DialogFooter>
+                        <DialogClose asChild><Button variant="outline">{language === 'ar' ? 'إلغاء' : 'Cancel'}</Button></DialogClose>
+                        <Button type="submit">{language === 'ar' ? 'حفظ' : 'Save'}</Button>
+                        </DialogFooter>
+                    </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+            
+            <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
+                <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{language === 'ar' ? 'هل أنت متأكد؟' : 'Are you sure?'}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {language === 'ar' ? 'سيتم حذف هذا النوع من القائمة. لن تتأثر الطلبات القديمة المسجلة بهذا النوع.' : 'This will remove the type from the list. Existing orders will not be affected.'}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{language === 'ar' ? 'إلغاء' : 'Cancel'}</AlertDialogCancel>
+                    <AlertDialogAction onClick={onDelete} className="bg-destructive hover:bg-destructive/90">{language === 'ar' ? 'حذف' : 'Delete'}</AlertDialogAction>
+                </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </>
+      )}
     </div>
   );
 }
