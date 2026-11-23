@@ -21,16 +21,21 @@ export default function AppHeader() {
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
 
   const isHomePage = pathname === '/home';
-  const isAdmin = user?.email === 'emergency.admin@elezz.com';
-  const showSidebarTrigger = isAdmin || !isHomePage;
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
+  const showSidebarTrigger = isSuperAdmin || !isHomePage;
 
   const userBranchName = React.useMemo(() => {
     if (!user) return "";
-    if (user.governorateId === 'all') return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
+    
+    // Force "All Governorates" for Super Admin regardless of stored ID
+    if (isSuperAdmin || user.governorateId === 'all') {
+        return language === 'ar' ? 'جميع المحافظات' : 'All Governorates';
+    }
+    
     const govId = user.governorateId || "alex"; // Default to Alexandria for legacy
     const gov = governorates?.find(g => g.id === govId);
     return gov?.name || govId || "";
-  }, [user, governorates, language]);
+  }, [user, governorates, language, isSuperAdmin]);
 
   return (
     <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm print-hidden">
