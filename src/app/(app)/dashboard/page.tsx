@@ -30,7 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDatabase, useMemoFirebase, useUser } from "@/firebase";
 import { ref, query, orderByChild, startAt, endAt } from "firebase/database";
-import { startOfMonth, endOfMonth } from "date-fns";
+import { subDays, startOfDay, endOfDay } from "date-fns";
 
 const allPossibleStatuses: OrderStatus[] = ["تم التسجيل", "قيد التجهيز", "تم الشحن", "مكتمل", "ملغي", "معلق"];
 
@@ -40,9 +40,9 @@ export default function DashboardPage() {
   const { user } = useUser();
   const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
   
-  // Default to current month
-  const [fromDate, setFromDate] = React.useState<Date | undefined>(startOfMonth(new Date()));
-  const [toDate, setToDate] = React.useState<Date | undefined>(endOfMonth(new Date()));
+  // Default to last 7 days to save data consumption
+  const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
+  const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
   
   const [selectedStatuses, setSelectedStatuses] = React.useState<Set<OrderStatus>>(
       new Set(allPossibleStatuses.filter(s => s !== 'ملغي'))
@@ -54,11 +54,8 @@ export default function DashboardPage() {
   const dashboardQuery = useMemoFirebase(() => {
     if (!database || !fromDate || !toDate) return null;
     
-    const start = new Date(fromDate);
-    start.setHours(0, 0, 0, 0);
-    
-    const end = new Date(toDate);
-    end.setHours(23, 59, 59, 999);
+    const start = startOfDay(fromDate);
+    const end = endOfDay(toDate);
     
     return query(
         ref(database, 'orders'), 
@@ -86,8 +83,8 @@ export default function DashboardPage() {
   const filteredOrders = React.useMemo(() => {
     if (!rawCachedOrders || !user || !fromDate || !toDate) return [];
     
-    const fromTime = fromDate.getTime();
-    const toTime = new Date(toDate).setHours(23, 59, 59, 999);
+    const fromTime = startOfDay(fromDate).getTime();
+    const toTime = endOfDay(toDate).getTime();
 
     let result = rawCachedOrders.filter(order => {
         if (!order.createdAt) return false;
@@ -123,7 +120,7 @@ export default function DashboardPage() {
          }
     }
     
-    return result.sort((a, b) => a.createdAt.localeCompare(a.createdAt));
+    return result.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }, [rawCachedOrders, user, fromDate, toDate, selectedGovId, isSuperAdmin]);
 
   const toggleStatus = (status: OrderStatus) => {
@@ -297,7 +294,7 @@ export default function DashboardPage() {
               </PopoverContent>
           </Popover>
 
-          <Button variant="ghost" size="icon" onClick={() => { setFromDate(startOfMonth(new Date())); setToDate(endOfMonth(new Date())); if(isSuperAdmin) setSelectedGovId('all'); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
+          <Button variant="ghost" size="icon" onClick={() => { setFromDate(subDays(new Date(), 7)); setToDate(new Date()); if(isSuperAdmin) setSelectedGovId('all'); }} title={language === 'ar' ? 'إعادة تعيين' : 'Reset'}>
               <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
