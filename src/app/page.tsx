@@ -70,6 +70,7 @@ export default function LoginPage() {
             name: 'Emergency Admin',
             email: 'emergency.admin@elezz.com',
             role: 'Admin',
+            governorateId: 'all', // DEFAULT ACCESS TO ALL BRANCHES
             avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=admin`,
             status: 'نشط',
             createdAt: new Date().toISOString(),
