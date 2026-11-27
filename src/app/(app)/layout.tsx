@@ -32,7 +32,7 @@ import {
   MessageSquare,
   Map,
   Megaphone,
-  ArrowLeftRight,
+  History,
 } from "lucide-react";
 import { Logo } from "@/components/icons/logo";
 import Link from "next/link";
@@ -50,6 +50,7 @@ const navItems = [
   { href: "/customers", icon: Users2, label: "Customers", arLabel: "العملاء", id: "customers" },
   { href: "/products", icon: ShoppingBag, label: "Products", arLabel: "المنتجات", id: "products" },
   { href: "/users", icon: Users, label: "Users", arLabel: "المستخدمون", id: "users" },
+  { href: "/login-history", icon: History, label: "Login History", arLabel: "سجل الدخول", id: "loginHistory" },
   { href: "/governorates", icon: Map, label: "Governorates", arLabel: "المحافظات", id: "governorates" },
   { href: "/ad-types", icon: Megaphone, label: "Ad Types", arLabel: "أنواع الإعلانات", id: "adTypes" },
   { href: "/shipping", icon: Truck, label: "Shipping", arLabel: "الشحن", id: "shipping" },
@@ -130,22 +131,21 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     if (!user) return [];
 
     return navItems.map(item => {
-        // Governorates screen and Comparison reports are strictly for those with 'all' access (usually Super Admin)
-        if (item.id === 'governorates') {
+        // Restricted screens for Super Admin only
+        if (item.id === 'governorates' || item.id === 'loginHistory') {
             return isSuperAdmin ? item : null;
         }
 
-        // Admins see everything else (except governorates which was handled above)
+        // Admins see everything else
         if (isSuperAdmin || isAdminRole) return item;
 
-        // For Moderators/Couriers, use granular permissions
+        // For Moderators/Couriers
         if (!user.permissions) return null;
         const permissions = user.permissions as any;
 
         if (item.id === 'reports' && item.children) {
             if (!permissions.reports) return null;
             const visibleChildren = item.children.filter(child => {
-                // Restrictions for cross-branch reports
                 if (child.id === 'productsComparison' || child.id === 'moderatorsComparison') {
                     return user.governorateId === 'all';
                 }

@@ -7,8 +7,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useUser, useAuthActions, useDatabase } from "@/firebase";
-import { ref, query, orderByChild, equalTo, get } from "firebase/database";
-import type { User } from "@/lib/types";
+import { ref, query, orderByChild, equalTo, get, push, set } from "firebase/database";
+import type { User, LoginLog } from "@/lib/types";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -60,8 +60,49 @@ export default function LoginPage() {
     }
   }, [user, isUserLoading, router]);
 
+  const recordLogin = async (user: User) => {
+    if (!database) return;
+    
+    return new Promise<void>((resolve) => {
+        const createLog = async (pos?: GeolocationPosition, status: LoginLog['locationStatus'] = 'granted') => {
+            const logRef = push(ref(database, 'login-logs'));
+            const logId = logRef.key!;
+            const now = new Date().toISOString();
+            
+            const log: LoginLog = {
+                id: logId,
+                userId: user.id,
+                userName: user.name,
+                loginTime: now,
+                latitude: pos?.coords.latitude,
+                longitude: pos?.coords.longitude,
+                userAgent: navigator.userAgent,
+                locationStatus: status
+            };
+            
+            await set(logRef, log);
+            localStorage.setItem('currentLoginLogId', logId);
+            resolve();
+        };
+
+        if ("geolocation" in navigator) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => createLog(pos, 'granted'),
+                (err) => {
+                    const status = err.code === err.PERMISSION_DENIED ? 'denied' : 'error';
+                    createLog(undefined, status);
+                },
+                { timeout: 10000 }
+            );
+        } else {
+            createLog(undefined, 'unavailable');
+        }
+    });
+  };
+
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
+    
     // 1. Handle emergency admin
     if (values.username.toLowerCase() === 'admin' && values.password === 'admin304050') {
         const adminUser: User = {
@@ -70,12 +111,13 @@ export default function LoginPage() {
             name: 'Emergency Admin',
             email: 'emergency.admin@elezz.com',
             role: 'Admin',
-            governorateId: 'all', // DEFAULT ACCESS TO ALL BRANCHES
+            governorateId: 'all',
             avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=admin`,
             status: 'نشط',
             createdAt: new Date().toISOString(),
             orderVisibility: 'all'
         };
+        await recordLogin(adminUser);
         login(adminUser);
         toast({
             title: language === 'ar' ? "تم تسجيل الدخول" : "Logged In",
@@ -104,6 +146,7 @@ export default function LoginPage() {
                         description: language === 'ar' ? "هذا الحساب معطل." : "This account is disabled.",
                     });
                 } else {
+                    await recordLogin(userFromDb);
                     login(userFromDb);
                     toast({
                         title: language === 'ar' ? "تم تسجيل الدخول" : "Logged In",

@@ -3,8 +3,9 @@
 
 import { LogOut } from "lucide-react";
 import { useLanguage } from "./language-provider";
-import { useUser, useAuthActions } from "@/firebase";
+import { useUser, useAuthActions, useDatabase } from "@/firebase";
 import { useRouter } from "next/navigation";
+import { ref, update } from "firebase/database";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -22,14 +23,25 @@ export function UserNav() {
   const { language } = useLanguage();
   const { logout } = useAuthActions();
   const { user } = useUser();
+  const database = useDatabase();
   const router = useRouter();
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const logId = localStorage.getItem('currentLoginLogId');
+    if (logId && database) {
+        try {
+            await update(ref(database, `login-logs/${logId}`), {
+                logoutTime: new Date().toISOString()
+            });
+        } catch (e) {
+            console.error("Failed to record logout time", e);
+        }
+    }
+    localStorage.removeItem('currentLoginLogId');
     logout();
     router.replace('/');
   }
 
-  // Use a stable avatar fallback from DiceBear
   const avatarUrl = user?.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.username || 'default'}`;
 
   return (

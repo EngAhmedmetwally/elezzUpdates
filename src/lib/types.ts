@@ -43,6 +43,18 @@ export type Governorate = {
   createdAt: string;
 };
 
+export type LoginLog = {
+  id: string;
+  userId: string;
+  userName: string;
+  loginTime: string;
+  logoutTime?: string;
+  latitude?: number;
+  longitude?: number;
+  userAgent?: string;
+  locationStatus: 'granted' | 'denied' | 'error' | 'unavailable';
+};
+
 export type User = {
   id: string;
   username: string;
