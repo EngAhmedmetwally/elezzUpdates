@@ -243,7 +243,6 @@ export default function SettingsPage() {
       if (!database || !isEmergencyAdmin) return;
       setIsProcessing(true);
       try {
-          // 1. Get new sequential ID
           const transactionResult = await runTransaction(ref(database, 'counters/orders'), (current) => {
               if (current === null) return 20001;
               return current + 1;
@@ -252,11 +251,9 @@ export default function SettingsPage() {
           if (!transactionResult.committed) throw new Error('Counter failed');
           const generatedId = String(transactionResult.snapshot.val());
 
-          // 2. Fetch order to get phone for index update
           const orderSnap = await get(ref(database, recordPath));
           const orderData = orderSnap.val();
 
-          // 3. Prepare Batch Updates
           const updates: { [key: string]: any } = {};
           updates[`${recordPath}/id`] = generatedId;
           updates[`order-lookup/${generatedId}`] = recordPath;
@@ -272,7 +269,6 @@ export default function SettingsPage() {
               description: language === 'ar' ? `الرقم الجديد: ${generatedId}` : `New ID: ${generatedId}` 
           });
           
-          // Refresh diagnostics after fix
           handleRunDiagnostics();
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
@@ -458,7 +454,7 @@ export default function SettingsPage() {
                                 </div>
                             </div>
                             
-                            {diagnosticsResult.duplicates.length > 0 ? (
+                            {diagnosticsResult.duplicates.length > 0 && (
                                 <div className="space-y-4">
                                     <h4 className="font-bold text-red-600 flex items-center gap-2">
                                         <AlertCircle className="h-4 w-4" />
@@ -493,7 +489,9 @@ export default function SettingsPage() {
                                         ))}
                                     </div>
                                 </div>
-                            ) : (
+                            )}
+                            
+                            {diagnosticsResult.duplicates.length === 0 && (
                                 <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 p-8 rounded-lg border border-green-100 font-bold">
                                     <CheckCircle2 className="h-6 w-6" />
                                     {language === 'ar' ? 'قاعدة البيانات نظيفة تماماً من التكرارات.' : 'Database is completely clean.'}
