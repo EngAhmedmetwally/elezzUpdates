@@ -103,7 +103,8 @@ export default function OrdersPage() {
     let result = [...combinedOrders];
     const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
-    if (isSpecificIdSearch) {
+    // If it's a specific ID search (all digits), we prioritize strict ID matching
+    if (isSpecificIdSearch && searchTerm.length > 2) {
         const lowerSearch = searchTerm.toLowerCase();
         return result.filter(order => 
             (order.id && String(order.id).toLowerCase() === lowerSearch)
@@ -166,12 +167,14 @@ export default function OrdersPage() {
               return;
           }
           
+          // Only perform deep database query if it's potentially an ID or full phone
           if (/^\d+$/.test(searchTerm)) {
               const alreadyFound = combinedOrders.filter(o => o.id === searchTerm);
               
               setIsDeepSearching(true);
               setSearchNotFound(false);
               try {
+                  // Search by internal 'id' field using the new index
                   const idQuery = query(ref(database, 'orders'), orderByChild('id'), equalTo(searchTerm));
                   const snapshot = await get(idQuery);
 
@@ -189,6 +192,7 @@ export default function OrdersPage() {
                           return [...prev, ...newOnes];
                       });
                   } else {
+                      // Fallback to lookup table
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
                       if (lookupSnap.exists()) {
                           const path = lookupSnap.val();
@@ -281,54 +285,54 @@ export default function OrdersPage() {
         <input type="file" id="import-orders" className="hidden" accept=".xlsx, .xls, .csv" onChange={() => {}} />
       </PageHeader>
 
-      {/* Unified Search Section */}
-      <Card className="border-orange-200 bg-orange-50/30 shadow-sm overflow-hidden">
-        <CardContent className="p-4">
+      {/* Improved High-Visibility Search Section */}
+      <Card className="border-primary/40 bg-background shadow-lg overflow-hidden border-2">
+        <CardContent className="p-5">
             <div className="flex flex-col md:flex-row gap-4 items-center">
                 <div className="flex-1 w-full relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-orange-400 z-10" />
+                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-6 w-6 text-primary z-10" />
                     <Input 
-                        placeholder={language === 'ar' ? 'ابحث عن أي رقم طلب (حتى لو قديم أو مكرر)...' : 'Search for any Order ID (Archived or Duplicated)...'}
-                        className="h-12 pl-10 text-lg border-orange-200 focus-visible:ring-orange-500 bg-white"
+                        placeholder={language === 'ar' ? 'ابحث برقم الطلب، اسم العميل، أو رقم الهاتف...' : 'Search by Order ID, Name, or Phone Number...'}
+                        className="h-14 pl-12 text-xl font-bold border-primary/30 focus-visible:ring-primary bg-muted/50 text-foreground placeholder:text-muted-foreground/60 placeholder:font-normal"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                     {isDeepSearching && (
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                             <RefreshCw className="h-4 w-4 text-orange-600 animate-spin" />
-                             <span className="text-[10px] font-bold text-orange-600 animate-pulse">{language === 'ar' ? 'جاري البحث العميق...' : 'Deep Searching...'}</span>
+                        <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                             <RefreshCw className="h-5 w-5 text-primary animate-spin" />
+                             <span className="text-xs font-black text-primary animate-pulse">{language === 'ar' ? 'جاري البحث...' : 'Searching...'}</span>
                         </div>
                     )}
                 </div>
                 <div className="flex gap-2 shrink-0 w-full md:w-auto">
-                     <Button variant="ghost" onClick={() => { setSearchTerm(""); setExtraFoundOrders([]); }} className="text-muted-foreground">
-                        <RefreshCw className="h-4 w-4 me-2" />
+                     <Button variant="secondary" onClick={() => { setSearchTerm(""); setExtraFoundOrders([]); }} className="h-14 px-6 gap-2">
+                        <RefreshCw className="h-4 w-4" />
                         {language === 'ar' ? 'مسح البحث' : 'Clear'}
                     </Button>
                 </div>
             </div>
             
             {duplicatesCount > 1 && (
-                <div className="mt-3 p-3 bg-red-100 border border-red-200 text-red-800 rounded-lg flex items-start gap-3 animate-in fade-in duration-300">
-                    <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                <div className="mt-4 p-4 bg-destructive/10 border-2 border-destructive text-destructive rounded-xl flex items-start gap-3 animate-in zoom-in-95 duration-300">
+                    <AlertCircle className="h-6 w-6 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                        <span className="font-bold text-sm">
+                        <span className="font-black text-base">
                             {language === 'ar' 
-                                ? `تنبيه: تم العثور على ${duplicatesCount} سجلات مكررة تحمل الرقم "${searchTerm}" في قاعدة البيانات!` 
-                                : `Warning: Found ${duplicatesCount} duplicated records for ID "${searchTerm}" in database!`}
+                                ? `تنبيه: تم العثور على ${duplicatesCount} سجلات مكررة تحمل الرقم "${searchTerm}"!` 
+                                : `Warning: Found ${duplicatesCount} duplicated records for ID "${searchTerm}"!`}
                         </span>
-                        <p className="text-xs mt-1 opacity-90">
+                        <p className="text-sm mt-1 font-medium">
                             {language === 'ar' 
-                                ? "يُنصح بمراجعة السجلات أدناه وحذف السجل الإضافي الخاطئ من قائمة الإجراءات." 
-                                : "We recommend reviewing the records below and deleting the incorrect entry from the actions menu."}
+                                ? "يُنصح بمراجعة السجلات أدناه وتغيير أرقام النسخ المكررة أو حذفها من قائمة الإجراءات." 
+                                : "We recommend reviewing the records below and reassigning or deleting duplicates from the actions menu."}
                         </p>
                     </div>
                 </div>
             )}
             
             {searchNotFound && searchTerm && !isDeepSearching && (
-                <div className="mt-3 p-2 bg-muted text-muted-foreground text-xs text-center rounded">
-                    {language === 'ar' ? 'لم يتم العثور على هذا الرقم في الأرشيف أو السجلات الحالية.' : 'Order ID not found in archive or current records.'}
+                <div className="mt-4 p-3 bg-muted text-muted-foreground text-sm text-center rounded-lg font-medium border border-dashed">
+                    {language === 'ar' ? 'لم يتم العثور على نتائج مطابقة في السجلات الحالية أو الأرشيف.' : 'No matching results found in current records or archive.'}
                 </div>
             )}
         </CardContent>

@@ -246,10 +246,10 @@ export default function OrderDetailsPage() {
           } 
         >
             <form onSubmit={handleQuickSearch} className="relative w-full sm:w-80">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground z-10" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-primary z-10" />
                 <Input 
-                    placeholder={language === 'ar' ? 'بحث (اسم، هاتف، رقم طلب)...' : 'Search (Name, Phone, ID)...'} 
-                    className="pl-10 h-10 border-primary/20 focus-visible:ring-primary bg-background"
+                    placeholder={language === 'ar' ? 'رقم طلب، هاتف، أو اسم...' : 'ID, Phone, or Name...'} 
+                    className="pl-10 h-11 border-primary/40 focus-visible:ring-primary bg-background text-lg font-bold text-foreground placeholder:text-muted-foreground/60 placeholder:font-normal"
                     value={quickSearchTerm}
                     onChange={(e) => setQuickSearchTerm(e.target.value)}
                 />
