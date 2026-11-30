@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -75,14 +74,14 @@ function StatusHistoryTimeline({ history }: { history?: Record<string, StatusHis
 
 export default function OrderDetailsPage() {
   const params = useParams();
-  const router = useRouter();
   const id = typeof params.id === 'string' ? params.id : '';
   const { language } = useLanguage();
   const { toast } = useToast();
   const database = useDatabase();
   const { user: authUser } = useAuthUser();
   
-  const { data: order, isLoading: isLoadingOrder, refetch } = useCachedDoc<Order>( 'orders', id );
+  // استخدام التحديث الصامت لمنع الوميض
+  const { data: order, isLoading: isLoadingOrder, refetch } = useCachedDoc<Order>('orders', id);
   const { data: users } = useRealtimeCachedCollection<User>('users');
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   const { data: receiptSettingsCollection } = useRealtimeCachedCollection<ReceiptSettings>('receipt-settings');
@@ -98,16 +97,16 @@ export default function OrderDetailsPage() {
   const [isSharing, setIsSharing] = React.useState(false);
   const receiptRef = React.useRef<HTMLDivElement>(null);
 
-  const receiptSettings = receiptSettingsCollection?.[0] || null;
+  const receiptSettings = React.useMemo(() => receiptSettingsCollection?.[0] || null, [receiptSettingsCollection]);
   const couriers = React.useMemo(() => users?.filter(u => u.role === 'Courier' && u.status === 'نشط') || [], [users]);
-  const canEditStatus = (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin';
+  const canEditStatus = React.useMemo(() => (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin', [authUser]);
 
   const currentBranchName = React.useMemo(() => {
-    if (!authUser || !order) return "";
-    const govId = order.governorateId || "alex"; // Default to Alexandria for legacy orders
+    if (!order) return "";
+    const govId = order.governorateId || "alex";
     const gov = governorates?.find(g => g.id === govId);
     return gov?.name || govId || "";
-  }, [authUser, order, governorates, language]);
+  }, [order, governorates]);
   
   const availableStatuses = React.useMemo(() => {
     if (!order || !canEditStatus || !orderStatuses?.length) return [];
@@ -121,7 +120,6 @@ export default function OrderDetailsPage() {
       if (s.level > currentLevel) {
           available.add(s.name as OrderStatus);
       }
-      
       if (s.isGeneral && s.name !== order.status) {
          if (s.name === 'ملغي') {
              const canCancelCompleted = authUser?.permissions?.orders?.cancelCompleted || authUser?.role === 'Admin';
@@ -137,12 +135,16 @@ export default function OrderDetailsPage() {
     return Array.from(available).sort((a,b) => (orderStatuses.find(s=>s.name===a)?.level||0) - (orderStatuses.find(s=>s.name===b)?.level||0));
   }, [order, canEditStatus, orderStatuses, authUser]);
   
-  if (isLoadingOrder || !order) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
+  const orderItems = React.useMemo(() => {
+      if (!order) return [];
+      return Array.isArray(order.items) ? order.items : Object.values(order.items || {});
+  }, [order]);
 
-  const orderItems: OrderItem[] = Array.isArray(order.items) ? order.items : Object.values(order.items || {});
-  const itemsSubtotal = orderItems.reduce((acc, item) => acc + (item.price * item.quantity), 0);
-  
-  const canEditOrder = (order.status !== 'مكتمل' && order.status !== 'ملغي') && (authUser?.role === 'Admin' || authUser?.permissions?.orders?.edit);
+  const itemsSubtotal = React.useMemo(() => orderItems.reduce((acc, item) => acc + (item.price * item.quantity), 0), [orderItems]);
+  const canEditOrder = React.useMemo(() => (order && order.status !== 'مكتمل' && order.status !== 'ملغي') && (authUser?.role === 'Admin' || authUser?.permissions?.orders?.edit), [order, authUser]);
+
+  if (isLoadingOrder && !order) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
+  if (!order) return <div className="p-8 text-center">Order not found</div>;
 
   const handleStatusUpdate = async (newStatus: OrderStatus, noteText: string, courierId?: string) => {
     if (!order || !database || !authUser) return;
