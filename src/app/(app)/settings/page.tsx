@@ -37,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OrderStatusSettings } from "./components/order-status-settings";
-import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, RefreshCw, Loader2, Zap, ArrowRightLeft } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, RefreshCw, Loader2, Zap, ArrowRightLeft, ExternalLink } from "lucide-react";
 
 
 const receiptSettingsSchema = z.object({
@@ -205,7 +205,6 @@ export default function SettingsPage() {
           const idCounts = new Map<string, string[]>();
           let count = 0;
 
-          // Recursive scan to find all orders even in nested structures
           const scanNode = (obj: any, currentPath: string) => {
               if (obj && typeof obj === 'object') {
                   if (obj.createdAt && (obj.id !== undefined)) {
@@ -269,7 +268,6 @@ export default function SettingsPage() {
               description: language === 'ar' ? `الرقم الجديد هو: ${generatedId}` : `New ID assigned: ${generatedId}` 
           });
           
-          // Re-run scan to update UI
           handleRunDiagnostics();
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
@@ -440,17 +438,23 @@ export default function SettingsPage() {
                         <div className="p-4 bg-green-50 border border-green-200 rounded-xl space-y-2 animate-in slide-in-from-top duration-500">
                              <h4 className="font-bold text-green-800 flex items-center gap-2">
                                 <CheckCircle2 className="h-4 w-4" />
-                                {language === 'ar' ? 'عمليات إصلاح ناجحة:' : 'Recently Fixed:'}
+                                {language === 'ar' ? 'طلبات تم إصلاحها مؤخراً:' : 'Recently Fixed Orders:'}
                              </h4>
                              <div className="grid gap-2">
                                 {fixedRecords.map((rec, i) => (
-                                    <div key={i} className="text-sm flex items-center gap-4 bg-white p-2 rounded border border-green-100">
-                                        <span className="text-muted-foreground">{rec.time}</span>
-                                        <div className="flex items-center gap-2 font-mono">
-                                            <span className="line-through opacity-50">{rec.oldId}</span>
-                                            <ArrowRightLeft className="h-3 w-3" />
-                                            <span className="font-bold text-green-700">{rec.newId}</span>
+                                    <div key={i} className="text-sm flex items-center justify-between bg-white p-3 rounded-lg border border-green-100 shadow-sm">
+                                        <div className="flex items-center gap-4">
+                                            <span className="text-[10px] text-muted-foreground font-mono">{rec.time}</span>
+                                            <div className="flex items-center gap-2 font-mono">
+                                                <span className="line-through opacity-40 text-xs">#{rec.oldId}</span>
+                                                <ArrowRightLeft className="h-3 w-3 text-green-600" />
+                                                <span className="font-bold text-lg text-green-700">#{rec.newId}</span>
+                                            </div>
                                         </div>
+                                        <Button variant="ghost" size="sm" className="h-8 gap-1 text-primary" onClick={() => router.push(`/orders/${rec.newId}`)}>
+                                            <ExternalLink className="h-3 w-3" />
+                                            {language === 'ar' ? 'عرض الطلب' : 'View Order'}
+                                        </Button>
                                     </div>
                                 ))}
                              </div>

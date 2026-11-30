@@ -43,17 +43,17 @@ export default function CustomersPage() {
   // Memoize stable queries
   const customersQuery = useMemoFirebase(() => {
       if (!database) return null;
-      return query(ref(database, 'customers'), limitToLast(200));
+      return query(ref(database, 'customers'), limitToLast(300));
   }, [database]);
 
   const ordersQuery = useMemoFirebase(() => {
     if (!database) return null;
-    return query(ref(database, 'orders'), limitToLast(200)); 
+    return query(ref(database, 'orders'), limitToLast(100)); 
   }, [database]);
 
   const whatsappQuery = useMemoFirebase(() => {
       if (!database) return null;
-      return query(ref(database, 'whatsapp-logs'), limitToLast(100));
+      return query(ref(database, 'whatsapp-logs'), limitToLast(50));
   }, [database]);
 
   const { data: allCustomers, isLoading: isLoadingCustomers } = useRealtimeCachedCollection<Customer & {id: string}>('customers', customersQuery);
@@ -64,8 +64,11 @@ export default function CustomersPage() {
   const [exportPassword, setExportPassword] = React.useState("");
   const [isRepairing, setIsRepairing] = React.useState(false);
 
-  // Consolidated loading state to prevent flickering
-  const isSyncing = isLoadingCustomers || isLoadingOrders || isLoadingLogs;
+  // Use a ref to track if initial data is ready to prevent flickering
+  const initialReady = React.useRef(false);
+  if (!isLoadingCustomers && allCustomers.length > 0) {
+      initialReady.current = true;
+  }
 
   const customersWithOrderData = React.useMemo((): CustomerWithOrderCount[] => {
     if (!allCustomers) return [];
@@ -245,7 +248,7 @@ export default function CustomersPage() {
           </DialogContent>
       </Dialog>
 
-      {isSyncing ? (
+      {!initialReady.current && (isLoadingCustomers || isLoadingOrders) ? (
         <div className="space-y-4"><Skeleton className="h-10 w-full max-w-sm"/><Skeleton className="h-64 w-full"/></div>
       ) : (
         <CustomersClient data={customersWithOrderData} columns={columns} />
