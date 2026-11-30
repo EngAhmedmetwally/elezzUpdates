@@ -40,31 +40,32 @@ export default function CustomersPage() {
   const { user } = useUser();
   const isAdmin = user?.role === 'Admin';
 
-  // OPTIMIZATION: Limit RTDB listener to last 200 items for real-time sync.
-  // This drastically reduces initial load and background update costs.
+  // Memoize stable queries
   const customersQuery = useMemoFirebase(() => {
       if (!database) return null;
       return query(ref(database, 'customers'), limitToLast(200));
   }, [database]);
 
-  const { data: allCustomers, isLoading: isLoadingCustomers } = useRealtimeCachedCollection<Customer & {id: string}>('customers', customersQuery);
-  
   const ordersQuery = useMemoFirebase(() => {
     if (!database) return null;
     return query(ref(database, 'orders'), limitToLast(200)); 
   }, [database]);
-  const { data: allOrders } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
 
   const whatsappQuery = useMemoFirebase(() => {
       if (!database) return null;
       return query(ref(database, 'whatsapp-logs'), limitToLast(100));
   }, [database]);
 
-  const { data: whatsappLogs } = useRealtimeCachedCollection<any>('whatsapp-logs', whatsappQuery);
+  const { data: allCustomers, isLoading: isLoadingCustomers } = useRealtimeCachedCollection<Customer & {id: string}>('customers', customersQuery);
+  const { data: allOrders, isLoading: isLoadingOrders } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
+  const { data: whatsappLogs, isLoading: isLoadingLogs } = useRealtimeCachedCollection<any>('whatsapp-logs', whatsappQuery);
   
   const [isExportDialogOpen, setIsExportDialogOpen] = React.useState(false);
   const [exportPassword, setExportPassword] = React.useState("");
   const [isRepairing, setIsRepairing] = React.useState(false);
+
+  // Consolidated loading state to prevent flickering
+  const isSyncing = isLoadingCustomers || isLoadingOrders || isLoadingLogs;
 
   const customersWithOrderData = React.useMemo((): CustomerWithOrderCount[] => {
     if (!allCustomers) return [];
@@ -244,7 +245,7 @@ export default function CustomersPage() {
           </DialogContent>
       </Dialog>
 
-      {isLoadingCustomers ? (
+      {isSyncing ? (
         <div className="space-y-4"><Skeleton className="h-10 w-full max-w-sm"/><Skeleton className="h-64 w-full"/></div>
       ) : (
         <CustomersClient data={customersWithOrderData} columns={columns} />

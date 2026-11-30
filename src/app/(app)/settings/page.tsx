@@ -37,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OrderStatusSettings } from "./components/order-status-settings";
-import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, RefreshCw, Loader2, Zap } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, RefreshCw, Loader2, Zap, ArrowRightLeft } from "lucide-react";
 
 
 const receiptSettingsSchema = z.object({
@@ -93,6 +93,7 @@ export default function SettingsPage() {
 
   const [isProcessing, setIsProcessing] = React.useState(false);
   const [diagnosticsResult, setDiagnosticsResult] = React.useState<{duplicates: {id: string, paths: string[]}[], totalScanned: number} | null>(null);
+  const [fixedRecords, setFixedRecords] = React.useState<{oldId: string, newId: string, time: string}[]>([]);
   
   const [deleteMonth, setDeleteMonth] = React.useState<number | undefined>();
   const [deleteYear, setDeleteYear] = React.useState<number | undefined>();
@@ -204,24 +205,21 @@ export default function SettingsPage() {
           const idCounts = new Map<string, string[]>();
           let count = 0;
 
-          const processNode = (obj: any, currentPath: string) => {
-              Object.keys(obj).forEach(key => {
-                  const item = obj[key];
-                  const fullPath = `${currentPath}/${key}`;
-                  if (item && item.createdAt && (item.id || key)) {
-                      const orderId = String(item.id || key);
-                      if (!idCounts.has(orderId)) {
-                          idCounts.set(orderId, []);
-                      }
-                      idCounts.get(orderId)?.push(fullPath);
+          // Recursive scan to find all orders even in nested structures
+          const scanNode = (obj: any, currentPath: string) => {
+              if (obj && typeof obj === 'object') {
+                  if (obj.createdAt && (obj.id !== undefined)) {
+                      const orderId = String(obj.id);
+                      if (!idCounts.has(orderId)) idCounts.set(orderId, []);
+                      idCounts.get(orderId)?.push(currentPath);
                       count++;
-                  } else if (typeof item === 'object' && item !== null) {
-                      processNode(item, fullPath);
+                  } else {
+                      Object.keys(obj).forEach(k => scanNode(obj[k], `${currentPath}/${k}`));
                   }
-              });
+              }
           };
 
-          processNode(allOrders, 'orders');
+          scanNode(allOrders, 'orders');
 
           const duplicates: {id: string, paths: string[]}[] = [];
           idCounts.forEach((paths, id) => {
@@ -264,11 +262,14 @@ export default function SettingsPage() {
 
           await update(ref(database), updates);
           
+          setFixedRecords(prev => [{ oldId, newId: generatedId, time: new Date().toLocaleTimeString() }, ...prev]);
+          
           toast({ 
               title: language === 'ar' ? 'تم الإصلاح' : 'Fixed', 
-              description: language === 'ar' ? `الرقم الجديد: ${generatedId}` : `New ID: ${generatedId}` 
+              description: language === 'ar' ? `الرقم الجديد هو: ${generatedId}` : `New ID assigned: ${generatedId}` 
           });
           
+          // Re-run scan to update UI
           handleRunDiagnostics();
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
@@ -286,15 +287,13 @@ export default function SettingsPage() {
         const updates: { [key: string]: string } = {};
 
         const scanAndIndex = (obj: any, path: string) => {
-            Object.keys(obj).forEach(key => {
-                const item = obj[key];
-                const currentPath = `${path}/${key}`;
-                if (item && item.createdAt && item.id) {
-                    updates[`order-lookup/${item.id}`] = currentPath;
-                } else if (typeof item === 'object' && item !== null) {
-                    scanAndIndex(item, currentPath);
+            if (obj && typeof obj === 'object') {
+                if (obj.createdAt && obj.id) {
+                    updates[`order-lookup/${obj.id}`] = path;
+                } else {
+                    Object.keys(obj).forEach(k => scanAndIndex(obj[k], `${path}/${k}`));
                 }
-            });
+            }
         };
 
         scanAndIndex(allOrders, 'orders');
@@ -327,20 +326,18 @@ export default function SettingsPage() {
       const allOrdersData = snapshot.val();
 
       const scanAndDelete = (obj: any, path: string) => {
-          Object.keys(obj).forEach(key => {
-              const item = obj[key];
-              const currentPath = `${path}/${key}`;
-              if (item && item.createdAt) {
-                  if (new Date(item.createdAt) < deleteBeforeDate) {
-                      updates[currentPath] = null;
-                      if (item.id) updates[`order-lookup/${item.id}`] = null;
-                      if (item.customerPhone1) updates[`customer-orders/${item.customerPhone1}/${item.id}`] = null;
+          if (obj && typeof obj === 'object') {
+              if (obj.createdAt) {
+                  if (new Date(obj.createdAt) < deleteBeforeDate) {
+                      updates[path] = null;
+                      if (obj.id) updates[`order-lookup/${obj.id}`] = null;
+                      if (obj.customerPhone1) updates[`customer-orders/${obj.customerPhone1}/${obj.id}`] = null;
                       count++;
                   }
-              } else if (typeof item === 'object' && item !== null) {
-                  scanAndDelete(item, currentPath);
+              } else {
+                  Object.keys(obj).forEach(k => scanAndDelete(obj[k], `${path}/${k}`));
               }
-          });
+          }
       };
 
       scanAndDelete(allOrdersData, 'orders');
@@ -438,6 +435,27 @@ export default function SettingsPage() {
                             {language === 'ar' ? 'إعادة بناء الفهرس' : 'Rebuild Index'}
                         </Button>
                     </div>
+
+                    {fixedRecords.length > 0 && (
+                        <div className="p-4 bg-green-50 border border-green-200 rounded-xl space-y-2 animate-in slide-in-from-top duration-500">
+                             <h4 className="font-bold text-green-800 flex items-center gap-2">
+                                <CheckCircle2 className="h-4 w-4" />
+                                {language === 'ar' ? 'عمليات إصلاح ناجحة:' : 'Recently Fixed:'}
+                             </h4>
+                             <div className="grid gap-2">
+                                {fixedRecords.map((rec, i) => (
+                                    <div key={i} className="text-sm flex items-center gap-4 bg-white p-2 rounded border border-green-100">
+                                        <span className="text-muted-foreground">{rec.time}</span>
+                                        <div className="flex items-center gap-2 font-mono">
+                                            <span className="line-through opacity-50">{rec.oldId}</span>
+                                            <ArrowRightLeft className="h-3 w-3" />
+                                            <span className="font-bold text-green-700">{rec.newId}</span>
+                                        </div>
+                                    </div>
+                                ))}
+                             </div>
+                        </div>
+                    )}
 
                     {diagnosticsResult && (
                         <div className="rounded-lg border p-6 bg-muted/20 space-y-6">
