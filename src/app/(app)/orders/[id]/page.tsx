@@ -96,7 +96,7 @@ export default function OrderDetailsPage() {
   const [selectedStatus, setSelectedStatus] = React.useState<OrderStatus | null>(null);
   const [selectedCourierId, setSelectedCourierId] = React.useState<string>("");
   const [isSharing, setIsSharing] = React.useState(false);
-  const [quickSearchId, setQuickSearchId] = React.useState("");
+  const [quickSearchTerm, setQuickSearchTerm] = React.useState("");
   const receiptRef = React.useRef<HTMLDivElement>(null);
 
   const receiptSettings = React.useMemo(() => receiptSettingsCollection?.[0] || null, [receiptSettingsCollection]);
@@ -147,14 +147,19 @@ export default function OrderDetailsPage() {
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (quickSearchId.trim()) {
-        router.push(`/orders?search=${quickSearchId.trim()}`);
-        setQuickSearchId("");
+    if (quickSearchTerm.trim()) {
+        router.push(`/orders?search=${encodeURIComponent(quickSearchTerm.trim())}`);
+        setQuickSearchTerm("");
     }
   };
 
-  if (isLoadingOrder && !order) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
-  if (!order) return <div className="p-8 text-center">Order not found</div>;
+  if (isLoadingOrder && !order) return <div className="p-8 space-y-8"><Skeleton className="h-20 w-full" /><Skeleton className="h-64 w-full" /></div>;
+  if (!order) return (
+    <div className="p-8 text-center space-y-4">
+        <h2 className="text-xl font-bold">{language === 'ar' ? 'الطلب غير موجود' : 'Order Not Found'}</h2>
+        <Button onClick={() => router.push('/orders')}>{language === 'ar' ? 'العودة لقائمة الطلبات' : 'Back to Orders'}</Button>
+    </div>
+  );
 
   const handleStatusUpdate = async (newStatus: OrderStatus, noteText: string, courierId?: string) => {
     if (!order || !database || !authUser) return;
@@ -240,13 +245,13 @@ export default function OrderDetailsPage() {
             </div>
           } 
         >
-            <form onSubmit={handleQuickSearch} className="relative w-full sm:w-64">
+            <form onSubmit={handleQuickSearch} className="relative w-full sm:w-80">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground z-10" />
                 <Input 
-                    placeholder={language === 'ar' ? 'بحث عن طلب آخر...' : 'Search another order...'} 
+                    placeholder={language === 'ar' ? 'بحث (اسم، هاتف، رقم طلب)...' : 'Search (Name, Phone, ID)...'} 
                     className="pl-10 h-10 border-primary/20 focus-visible:ring-primary bg-background"
-                    value={quickSearchId}
-                    onChange={(e) => setQuickSearchId(e.target.value)}
+                    value={quickSearchTerm}
+                    onChange={(e) => setQuickSearchTerm(e.target.value)}
                 />
             </form>
         </PageHeader>

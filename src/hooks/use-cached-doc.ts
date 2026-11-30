@@ -1,3 +1,4 @@
+
 'use client';
 import { useState, useEffect, useCallback } from 'react';
 import { idbGet } from '@/lib/db';
@@ -5,7 +6,7 @@ import { syncEvents } from '@/lib/sync-events';
 
 /**
  * هوك لجلب وثيقة واحدة من التخزين المحلي مع ميزة التحديث الصامت.
- * تم تعديله لمنع الوميض (flickering) أثناء التحديثات الخلفية.
+ * تم تحسينه لمنع الوميض (flickering) تماماً.
  */
 export function useCachedDoc<T>(collectionName: string, docId: string | null | undefined) {
     const [data, setData] = useState<T | null>(null);
@@ -18,33 +19,33 @@ export function useCachedDoc<T>(collectionName: string, docId: string | null | u
             return;
         }
         
-        // لا نظهر حالة التحميل إذا كانت البيانات موجودة بالفعل ونقوم فقط بتحديثها (تحديث صامت)
-        if (!isSilent) {
+        // لا نظهر حالة التحميل إذا كانت البيانات موجودة بالفعل (تحديث صامت)
+        if (!isSilent && !data) {
             setIsLoading(true);
         }
 
         try {
             const cachedData = await idbGet<T>(collectionName, docId);
-            setData(cachedData || null);
+            if (cachedData) {
+                setData(cachedData);
+            }
         } catch (error) {
-            console.error(`Error fetching ${docId} from ${collectionName} in IndexedDB:`, error);
+            console.error(`Error fetching ${docId} from ${collectionName}:`, error);
         } finally {
             setIsLoading(false);
         }
-    }, [collectionName, docId]);
+    }, [collectionName, docId, data]);
 
     useEffect(() => {
         fetchData();
 
-        // مستمع للتحديثات القادمة من الخلفية
         let syncTimeout: NodeJS.Timeout;
         const onSync = (syncedCollection: string) => {
             if (syncedCollection === collectionName || syncedCollection === 'all') {
-                // تجميع التحديثات لمنع التحميل المتكرر
                 clearTimeout(syncTimeout);
                 syncTimeout = setTimeout(() => {
-                    fetchData(true); // تحديث صامت بدون إظهار الـ Skeleton
-                }, 200);
+                    fetchData(true); // تحديث صامت
+                }, 300);
             }
         };
         

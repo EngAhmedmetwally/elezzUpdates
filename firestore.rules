@@ -27,7 +27,8 @@
     
     "order-lookup": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      ".indexOn": [".value"]
     },
     
     "login-logs": {
