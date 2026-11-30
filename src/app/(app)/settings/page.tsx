@@ -14,7 +14,7 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { useDatabase, useUser } from "@/firebase";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import { ref, set, get, update, remove } from "firebase/database";
+import { ref, set, get, update, remove, runTransaction } from "firebase/database";
 import type { ReceiptSettings, User, AppSettings, Order } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
@@ -37,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OrderStatusSettings } from "./components/order-status-settings";
-import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, Info, ExternalLink } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, RefreshCw, Loader2, Zap } from "lucide-react";
 
 
 const receiptSettingsSchema = z.object({
@@ -92,7 +92,7 @@ export default function SettingsPage() {
   const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
 
   const [isProcessing, setIsProcessing] = React.useState(false);
-  const [diagnosticsResult, setDiagnosticsResult] = React.useState<{duplicates: string[], totalScanned: number, totalInLookup: number} | null>(null);
+  const [diagnosticsResult, setDiagnosticsResult] = React.useState<{duplicates: {id: string, paths: string[]}[], totalScanned: number} | null>(null);
   
   const [deleteMonth, setDeleteMonth] = React.useState<number | undefined>();
   const [deleteYear, setDeleteYear] = React.useState<number | undefined>();
@@ -194,56 +194,88 @@ export default function SettingsPage() {
       setIsProcessing(true);
       try {
           const snapshot = await get(ref(database, 'orders'));
-          const lookupSnapshot = await get(ref(database, 'order-lookup'));
-          
           if (!snapshot.exists()) {
-              toast({ title: "No data to scan" });
+              toast({ title: "No data found" });
               setIsProcessing(false);
               return;
           }
           
           const allOrders = snapshot.val();
           const idCounts = new Map<string, string[]>();
-          const duplicates: string[] = [];
           let count = 0;
 
-          const processNode = (obj: any) => {
+          const processNode = (obj: any, currentPath: string) => {
               Object.keys(obj).forEach(key => {
                   const item = obj[key];
+                  const fullPath = `${currentPath}/${key}`;
                   if (item && item.createdAt && (item.id || key)) {
-                      const orderId = item.id || key;
+                      const orderId = String(item.id || key);
                       if (!idCounts.has(orderId)) {
                           idCounts.set(orderId, []);
                       }
-                      idCounts.get(orderId)?.push(key);
+                      idCounts.get(orderId)?.push(fullPath);
                       count++;
                   } else if (typeof item === 'object' && item !== null) {
-                      processNode(item);
+                      processNode(item, fullPath);
                   }
               });
           };
 
-          processNode(allOrders);
+          processNode(allOrders, 'orders');
 
-          idCounts.forEach((keys, id) => {
-              if (keys.length > 1) {
-                  duplicates.push(`${id} (مكرر ${keys.length} مرات)`);
+          const duplicates: {id: string, paths: string[]}[] = [];
+          idCounts.forEach((paths, id) => {
+              if (paths.length > 1) {
+                  duplicates.push({ id, paths });
               }
           });
 
-          setDiagnosticsResult({ 
-              duplicates, 
-              totalScanned: count,
-              totalInLookup: lookupSnapshot.exists() ? Object.keys(lookupSnapshot.val()).length : 0
-          });
-          
-          toast({ 
-            title: language === 'ar' ? 'اكتمل الفحص الشامل' : 'Deep Scan Complete',
-            description: language === 'ar' ? `تم مسح ${count} سجل.` : `Scanned ${count} records.`
-          });
+          setDiagnosticsResult({ duplicates, totalScanned: count });
+          toast({ title: language === 'ar' ? 'تم الفحص' : 'Scan Done', description: `${count} orders checked.` });
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
       } finally {
+          setIsProcessing(false);
+      }
+  };
+
+  const handleAutoFix = async (oldId: string, recordPath: string) => {
+      if (!database || !isEmergencyAdmin) return;
+      setIsProcessing(true);
+      try {
+          // 1. Get new sequential ID
+          const transactionResult = await runTransaction(ref(database, 'counters/orders'), (current) => {
+              if (current === null) return 20001;
+              return current + 1;
+          });
+
+          if (!transactionResult.committed) throw new Error('Counter failed');
+          const generatedId = String(transactionResult.snapshot.val());
+
+          // 2. Fetch order to get phone for index update
+          const orderSnap = await get(ref(database, recordPath));
+          const orderData = orderSnap.val();
+
+          // 3. Prepare Batch Updates
+          const updates: { [key: string]: any } = {};
+          updates[`${recordPath}/id`] = generatedId;
+          updates[`order-lookup/${generatedId}`] = recordPath;
+          
+          if (orderData?.customerPhone1) {
+              updates[`customer-orders/${orderData.customerPhone1}/${generatedId}`] = true;
+          }
+
+          await update(ref(database), updates);
+          
+          toast({ 
+              title: language === 'ar' ? 'تم الإصلاح' : 'Fixed', 
+              description: language === 'ar' ? `الرقم الجديد: ${generatedId}` : `New ID: ${generatedId}` 
+          });
+          
+          // Refresh diagnostics after fix
+          handleRunDiagnostics();
+      } catch (e: any) {
+          toast({ variant: 'destructive', title: "Error", description: e.message });
           setIsProcessing(false);
       }
   };
@@ -270,9 +302,8 @@ export default function SettingsPage() {
         };
 
         scanAndIndex(allOrders, 'orders');
-
         await update(ref(database), updates);
-        toast({ title: language === 'ar' ? 'تم إعادة بناء الفهرس بنجاح' : 'Indexing Rebuilt Successfully' });
+        toast({ title: language === 'ar' ? 'تمت المزامنة' : 'Synced' });
     } catch (e: any) {
         toast({ variant: 'destructive', title: "Error", description: e.message });
     } finally {
@@ -383,93 +414,89 @@ export default function SettingsPage() {
         <TabsContent value="statuses" className="mt-6"><OrderStatusSettings /></TabsContent>
 
         <TabsContent value="database" className="mt-6 space-y-6">
-            <Card className="border-blue-500 shadow-md">
+            <Card className="border-blue-500 shadow-lg">
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <ShieldCheck className="h-5 w-5 text-blue-600" />
-                        {language === 'ar' ? 'أدوات تشخيص وإصلاح البيانات المتقدمة' : 'Deep Data Diagnostics & Repair'}
+                        {language === 'ar' ? 'أدوات حل مشاكل التكرار' : 'Duplicate Resolution Tools'}
                     </CardTitle>
-                    <CardDescription>
-                        {language === 'ar' ? 'أدوات مخصصة لحل مشاكل التكرار واختفاء الطلبات عبر مسح كامل قاعدة البيانات.' : 'Tools to solve duplication and missing orders by scanning the entire database.'}
-                    </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6 text-start">
-                    <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg flex gap-3 text-blue-800 text-sm mb-4">
-                        <Info className="h-5 w-5 shrink-0" />
-                        <p>{language === 'ar' ? 'ملاحظة: الفحص الشامل قد يستغرق بضع ثوانٍ حسب سرعة الإنترنت وحجم البيانات (3000+ طلب).' : 'Note: Deep scan may take a few seconds depending on internet speed and data size.'}</p>
-                    </div>
-
                     <div className="flex flex-wrap gap-4">
                         <Button 
-                            variant="outline" 
-                            className="gap-2 border-blue-200" 
+                            variant="default" 
+                            className="gap-2 bg-blue-600 hover:bg-blue-700 h-12" 
                             onClick={handleRunDiagnostics} 
                             disabled={isProcessing}
                         >
-                            <Search className="h-4 w-4" />
+                            {isProcessing ? <Loader2 className="h-5 w-5 animate-spin" /> : <Search className="h-5 w-5" />}
                             {language === 'ar' ? 'بدء فحص شامل للتكرارات' : 'Search All Duplicates'}
                         </Button>
                         <Button 
                             variant="outline" 
-                            className="gap-2 border-orange-200" 
+                            className="gap-2 h-12" 
                             onClick={handleFixIndexing} 
                             disabled={isProcessing}
                         >
-                            <Database className="h-4 w-4" />
-                            {language === 'ar' ? 'إعادة بناء الفهرس (Fix Indexing)' : 'Rebuild Order Index'}
+                            <Database className="h-5 w-5" />
+                            {language === 'ar' ? 'إعادة بناء الفهرس' : 'Rebuild Index'}
                         </Button>
                     </div>
 
                     {diagnosticsResult && (
-                        <div className="rounded-lg border p-4 bg-muted/30 space-y-4">
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                                <div className="p-3 bg-white rounded border text-center">
-                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'إجمالي السجلات' : 'Total Records'}</p>
-                                    <p className="text-xl font-bold">{diagnosticsResult.totalScanned}</p>
+                        <div className="rounded-lg border p-6 bg-muted/20 space-y-6">
+                            <div className="flex justify-between items-end border-b pb-4">
+                                <div>
+                                    <p className="text-xs text-muted-foreground uppercase font-bold">{language === 'ar' ? 'إجمالي الطلبات' : 'Total Orders'}</p>
+                                    <p className="text-3xl font-black">{diagnosticsResult.totalScanned}</p>
                                 </div>
-                                <div className="p-3 bg-white rounded border text-center">
-                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'أرقام الفهرس' : 'Lookup Keys'}</p>
-                                    <p className="text-xl font-bold">{diagnosticsResult.totalInLookup}</p>
-                                </div>
-                                <div className="p-3 bg-white rounded border text-center">
-                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'التكرارات' : 'Duplicates'}</p>
-                                    <p className="text-xl font-bold text-red-600">{diagnosticsResult.duplicates.length}</p>
+                                <div className="text-end">
+                                    <p className="text-xs text-muted-foreground uppercase font-bold">{language === 'ar' ? 'التكرارات' : 'Duplicates'}</p>
+                                    <p className={cn("text-3xl font-black", diagnosticsResult.duplicates.length > 0 ? "text-red-600" : "text-green-600")}>
+                                        {diagnosticsResult.duplicates.length}
+                                    </p>
                                 </div>
                             </div>
                             
                             {diagnosticsResult.duplicates.length > 0 ? (
-                                <div className="space-y-2">
-                                    <div className="flex items-center gap-2 text-destructive font-bold text-sm">
+                                <div className="space-y-4">
+                                    <h4 className="font-bold text-red-600 flex items-center gap-2">
                                         <AlertCircle className="h-4 w-4" />
-                                        {language === 'ar' ? 'أرقام الطلبات المكررة (اضغط للذهاب للبحث):' : 'Detailed Duplicates Found (Click to search):'}
+                                        {language === 'ar' ? 'حل التكرارات المكتشفة:' : 'Solve Detected Duplicates:'}
+                                    </h4>
+                                    <div className="grid gap-3">
+                                        {diagnosticsResult.duplicates.map(entry => (
+                                            <div key={entry.id} className="p-4 bg-background border rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                                <div className="flex items-center gap-4">
+                                                    <div className="bg-red-50 text-red-700 px-3 py-1 rounded-full font-mono font-bold border border-red-100">
+                                                        #{entry.id}
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {language === 'ar' ? 'موجود في' : 'Found in'} {entry.paths.length} {language === 'ar' ? 'سجلات' : 'records'}
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap gap-2">
+                                                    {entry.paths.slice(1).map((path, idx) => (
+                                                        <Button 
+                                                            key={path} 
+                                                            size="sm" 
+                                                            className="h-8 gap-2 bg-orange-600 hover:bg-orange-700"
+                                                            onClick={() => handleAutoFix(entry.id, path)}
+                                                            disabled={isProcessing}
+                                                        >
+                                                            <Zap className="h-3 w-3" />
+                                                            {language === 'ar' ? `إصلاح النسخة ${idx + 1}` : `Fix Record ${idx + 1}`}
+                                                        </Button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
-                                    <div className="flex flex-wrap gap-2">
-                                        {diagnosticsResult.duplicates.map(entry => {
-                                            const orderId = entry.split(' ')[0];
-                                            return (
-                                                <Button 
-                                                    key={entry} 
-                                                    variant="secondary" 
-                                                    size="sm" 
-                                                    className="bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 h-7 text-xs font-mono"
-                                                    onClick={() => router.push(`/orders?search=${orderId}`)}
-                                                >
-                                                    {entry}
-                                                    <ExternalLink className="ms-1.5 h-2.5 w-2.5 opacity-50" />
-                                                </Button>
-                                            );
-                                        })}
-                                    </div>
-                                    <p className="text-xs text-muted-foreground mt-2 italic bg-background p-2 rounded border">
-                                        {language === 'ar' 
-                                            ? "* لحل التكرار: اضغط على الرقم أعلاه، ثم من قائمة الإجراءات (Actions) في شاشة الطلبات، قم بحذف النسخة الزائدة." 
-                                            : "* To solve: Click the number above, then from the Actions menu in Orders screen, delete the extra entry."}
-                                    </p>
                                 </div>
                             ) : (
-                                <div className="flex items-center gap-2 text-green-600 text-sm font-medium bg-green-50 p-2 rounded">
-                                    <CheckCircle2 className="h-4 w-4" />
-                                    {language === 'ar' ? 'لا توجد أرقام مكررة في كامل قاعدة البيانات.' : 'No duplicate IDs found in the entire database.'}
+                                <div className="flex items-center justify-center gap-2 text-green-600 bg-green-50 p-8 rounded-lg border border-green-100 font-bold">
+                                    <CheckCircle2 className="h-6 w-6" />
+                                    {language === 'ar' ? 'قاعدة البيانات نظيفة تماماً من التكرارات.' : 'Database is completely clean.'}
                                 </div>
                             )}
                         </div>
@@ -477,8 +504,8 @@ export default function SettingsPage() {
                 </CardContent>
             </Card>
 
-            <Card className="border-orange-500">
-                <CardHeader><CardTitle className="text-orange-600">Advanced Data Deletion</CardTitle></CardHeader>
+            <Card className="border-orange-500/30">
+                <CardHeader><CardTitle className="text-orange-600 text-sm">{language === 'ar' ? 'حذف البيانات القديمة' : 'Delete Old Data'}</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
                     <div className="flex gap-4">
                         <Select onValueChange={(val) => setDeleteMonth(Number(val))}><SelectTrigger><SelectValue placeholder="Month" /></SelectTrigger><SelectContent>{months.map(m => <SelectItem key={m.value} value={String(m.value)}>{m.label}</SelectItem>)}</SelectContent></Select>
@@ -487,7 +514,7 @@ export default function SettingsPage() {
                 </CardContent>
                 <CardFooter>
                     <AlertDialog open={isAdvancedDeleteOpen} onOpenChange={setIsAdvancedDeleteOpen}>
-                        <AlertDialogTrigger asChild><Button variant="destructive" disabled={isProcessing || !deleteMonth || !deleteYear}>Start Cleanup</Button></AlertDialogTrigger>
+                        <AlertDialogTrigger asChild><Button variant="destructive" disabled={isProcessing || !deleteMonth || !deleteYear}>{language === 'ar' ? 'بدء التنظيف' : 'Start Cleanup'}</Button></AlertDialogTrigger>
                         <AlertDialogContent>
                             <AlertDialogHeader><AlertDialogTitle>Delete Permanently?</AlertDialogTitle></AlertDialogHeader>
                              <div className="space-y-2"><Label>Password</Label><Input type="password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} /></div>
