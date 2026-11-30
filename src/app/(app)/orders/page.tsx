@@ -95,7 +95,7 @@ export default function OrdersPage() {
     let result = [...combinedOrders];
     const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
-    // If searching for a specific numeric ID, show ALL matches (even duplicates)
+    // إذا كان البحث برقم طلب محدد، نظهر كافة النتائج المتاحة (بما فيها المكررات)
     if (isSpecificIdSearch) {
         const lowerSearch = searchTerm.toLowerCase();
         return result.filter(order => 
@@ -152,7 +152,10 @@ export default function OrdersPage() {
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
-  // Deep Search Logic: Check entire DB and index for specific ID
+  /**
+   * محرك البحث العميق - Deep Search
+   * يبحث في كامل قاعدة البيانات عن الحقل 'id' داخل الطلبات
+   */
   React.useEffect(() => {
       const handleDeepSearch = async () => {
           if (!database || !searchTerm || searchTerm.length < 3) {
@@ -160,13 +163,14 @@ export default function OrdersPage() {
               return;
           }
           
+          // نبحث فقط إذا كان المدخل رقماً (رقم طلب)
           if (/^\d+$/.test(searchTerm)) {
               const alreadyFound = combinedOrders.filter(o => o.id === searchTerm);
               
               setIsDeepSearching(true);
               setSearchNotFound(false);
               try {
-                  // 1. Check direct indexing on /orders
+                  // نبحث عن كافة السجلات التي تحمل هذا الـ id في حقل داخلي
                   const idQuery = query(ref(database, 'orders'), orderByChild('id'), equalTo(searchTerm));
                   const snapshot = await get(idQuery);
 
@@ -184,7 +188,7 @@ export default function OrdersPage() {
                           return [...prev, ...newOnes];
                       });
                   } else {
-                      // 2. Check the lookup table for nested paths
+                      // محاولة أخيرة عبر جدول البحث المباشر
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
                       if (lookupSnap.exists()) {
                           const path = lookupSnap.val();
@@ -277,7 +281,7 @@ export default function OrdersPage() {
         <input type="file" id="import-orders" className="hidden" accept=".xlsx, .xls, .csv" onChange={() => {}} />
       </PageHeader>
 
-      {/* --- قسم البحث الموحد الجديد --- */}
+      {/* قسم البحث الموحد المطور لكشف التكرارات */}
       <Card className="border-orange-200 bg-orange-50/30 shadow-sm overflow-hidden">
         <CardContent className="p-4">
             <div className="flex flex-col md:flex-row gap-4 items-center">
@@ -292,7 +296,7 @@ export default function OrdersPage() {
                     {isDeepSearching && (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
                              <RefreshCw className="h-4 w-4 text-orange-600 animate-spin" />
-                             <span className="text-[10px] font-bold text-orange-600 animate-pulse">{language === 'ar' ? 'جاري البحث في الأرشيف...' : 'Searching Archive...'}</span>
+                             <span className="text-[10px] font-bold text-orange-600 animate-pulse">{language === 'ar' ? 'جاري البحث العميق...' : 'Deep Searching...'}</span>
                         </div>
                     )}
                 </div>

@@ -187,6 +187,10 @@ export default function SettingsPage() {
     }
   }
 
+  /**
+   * أداة تشخيص شاملة لإيجاد التكرارات في أرقام الطلبات (orderId)
+   * تبحث في محتوى الكائنات وليس فقط المفاتيح.
+   */
   const handleRunDiagnostics = async () => {
       if (!database || !isEmergencyAdmin) return;
       setIsProcessing(true);
@@ -205,15 +209,19 @@ export default function SettingsPage() {
           const duplicates: string[] = [];
           let count = 0;
 
+          // وظيفة لمعالجة البيانات بشكل تكراري (Recursive) للوصول لكافة الطلبات في أي مستوى
           const processNode = (obj: any) => {
               Object.keys(obj).forEach(key => {
                   const item = obj[key];
                   if (item && item.createdAt && (item.id || key)) {
+                      // نأخذ الـ ID من داخل الكائن أو من المفتاح
                       const orderId = item.id || key;
-                      if (!idCounts.has(orderId)) idCounts.set(orderId, []);
+                      if (!idCounts.has(orderId)) {
+                          idCounts.set(orderId, []);
+                      }
                       idCounts.get(orderId)?.push(key);
                       count++;
-                  } else if (typeof item === 'object') {
+                  } else if (typeof item === 'object' && item !== null) {
                       processNode(item);
                   }
               });
@@ -223,7 +231,7 @@ export default function SettingsPage() {
 
           idCounts.forEach((keys, id) => {
               if (keys.length > 1) {
-                  duplicates.push(`${id} (${keys.length} times)`);
+                  duplicates.push(`${id} (${keys.length} مرات)`);
               }
           });
 
@@ -233,7 +241,10 @@ export default function SettingsPage() {
               totalInLookup: lookupSnapshot.exists() ? Object.keys(lookupSnapshot.val()).length : 0
           });
           
-          toast({ title: language === 'ar' ? 'اكتمل الفحص الشامل' : 'Deep Scan Complete' });
+          toast({ 
+            title: language === 'ar' ? 'اكتمل الفحص الشامل' : 'Deep Scan Complete',
+            description: language === 'ar' ? `تم مسح ${count} طلب.` : `Scanned ${count} orders.`
+          });
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
       } finally {
@@ -255,8 +266,9 @@ export default function SettingsPage() {
                 const item = obj[key];
                 const currentPath = `${path}/${key}`;
                 if (item && item.createdAt && item.id) {
+                    // نربط رقم الطلب بمساره الفعلي في قاعدة البيانات
                     updates[`order-lookup/${item.id}`] = currentPath;
-                } else if (typeof item === 'object') {
+                } else if (typeof item === 'object' && item !== null) {
                     scanAndIndex(item, currentPath);
                 }
             });
@@ -303,7 +315,7 @@ export default function SettingsPage() {
                       if (item.customerPhone1) updates[`customer-orders/${item.customerPhone1}/${item.id}`] = null;
                       count++;
                   }
-              } else if (typeof item === 'object') {
+              } else if (typeof item === 'object' && item !== null) {
                   scanAndDelete(item, currentPath);
               }
           });
@@ -400,7 +412,7 @@ export default function SettingsPage() {
                             disabled={isProcessing}
                         >
                             <Search className="h-4 w-4" />
-                            {language === 'ar' ? 'بدء فحص شامل' : 'Start Deep Scan'}
+                            {language === 'ar' ? 'بدء فحص شامل للتكرارات' : 'Search All Duplicates'}
                         </Button>
                         <Button 
                             variant="outline" 
@@ -417,11 +429,11 @@ export default function SettingsPage() {
                         <div className="rounded-lg border p-4 bg-muted/30 space-y-4">
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                                 <div className="p-3 bg-white rounded border text-center">
-                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'إجمالي الطلبات' : 'Total Orders'}</p>
+                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'إجمالي السجلات' : 'Total Records'}</p>
                                     <p className="text-xl font-bold">{diagnosticsResult.totalScanned}</p>
                                 </div>
                                 <div className="p-3 bg-white rounded border text-center">
-                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'أرقام البحث' : 'Lookup Keys'}</p>
+                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'أرقام الفهرس' : 'Lookup Keys'}</p>
                                     <p className="text-xl font-bold">{diagnosticsResult.totalInLookup}</p>
                                 </div>
                                 <div className="p-3 bg-white rounded border text-center">
@@ -434,7 +446,7 @@ export default function SettingsPage() {
                                 <div className="space-y-2">
                                     <div className="flex items-center gap-2 text-destructive font-bold text-sm">
                                         <AlertCircle className="h-4 w-4" />
-                                        {language === 'ar' ? 'الأرقام المكررة المكتشفة:' : 'Detailed Duplicates Found:'}
+                                        {language === 'ar' ? 'أرقام الطلبات المكررة المكتشفة:' : 'Detailed Duplicates Found:'}
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         {diagnosticsResult.duplicates.map(id => (
