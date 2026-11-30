@@ -4,7 +4,7 @@
 import * as React from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Upload, Download, MoreHorizontal, MapPin, Search, AlertCircle } from "lucide-react";
+import { PlusCircle, Upload, Download, MoreHorizontal, MapPin, Search, AlertCircle, RefreshCw } from "lucide-react";
 import { OrdersClient } from "./components/client";
 import { getOrderColumns } from "./components/columns";
 import {
@@ -30,12 +30,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useDatabase, useUser, useMemoFirebase } from "@/firebase";
-import { ref, query, limitToLast, get } from "firebase/database";
-import type { Order, OrderStatus, Product, ShippingZone, Customer, Governorate } from "@/lib/types";
+import { ref, query, limitToLast, get, orderByChild, equalTo } from "firebase/database";
+import type { Order, OrderStatus, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 import { subDays } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 
 
 export default function OrdersPage() {
@@ -84,8 +85,9 @@ export default function OrdersPage() {
   
   const combinedOrders = React.useMemo(() => {
     const map = new Map<string, Order>();
-    recentOrders?.forEach(o => map.set(o.id, o));
-    extraFoundOrders.forEach(o => map.set(o.id, o));
+    // We use a temporary map to merge unique entries based on their DATABASE KEY (path or ID)
+    recentOrders?.forEach(o => map.set(o.path || o.id, o));
+    extraFoundOrders.forEach(o => map.set(o.path || o.id, o));
     return Array.from(map.values());
   }, [recentOrders, extraFoundOrders]);
 
@@ -93,9 +95,16 @@ export default function OrdersPage() {
     let result = [...combinedOrders];
     const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
+    // If searching for a specific ID, we ignore date and branch filters to show the result immediately
+    if (isSpecificIdSearch) {
+        const lowerSearch = searchTerm.toLowerCase();
+        return result.filter(order => 
+            (order.id && String(order.id).toLowerCase() === lowerSearch)
+        ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+
     // 1. Governorate & Personnel Visibility
     if (user) {
-        // Skip branch restriction for specific ID search if SuperAdmin
         if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
             result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
         }
@@ -117,7 +126,7 @@ export default function OrdersPage() {
         }
     }
 
-    // 2. Date Filter - Skip if searching for specific ID
+    // 2. Date Filter
     if (fromDate && toDate && !searchTerm) {
         const from = fromDate.getTime();
         const to = new Date(toDate).setHours(23, 59, 59, 999);
@@ -147,6 +156,7 @@ export default function OrdersPage() {
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
+  // Deep Archive Search Logic
   React.useEffect(() => {
       const handleDeepSearch = async () => {
           if (!database || !searchTerm || searchTerm.length < 3) {
@@ -155,31 +165,46 @@ export default function OrdersPage() {
           }
           
           if (/^\d+$/.test(searchTerm)) {
-              const alreadyFound = combinedOrders.some(o => o.id === searchTerm);
-              if (!alreadyFound) {
-                  setIsDeepSearching(true);
-                  setSearchNotFound(false);
-                  try {
-                      // Attempt 1: Lookup Index
+              // Check if we already have it locally
+              const alreadyFound = combinedOrders.filter(o => o.id === searchTerm);
+              
+              setIsDeepSearching(true);
+              setSearchNotFound(false);
+              try {
+                  // NEW: Use RTDB Query with Index for ALL duplicates
+                  const idQuery = query(ref(database, 'orders'), orderByChild('id'), equalTo(searchTerm));
+                  const snapshot = await get(idQuery);
+
+                  if (snapshot.exists()) {
+                      const data = snapshot.val();
+                      const foundList: Order[] = Object.keys(data).map(key => ({
+                          ...data[key],
+                          id: searchTerm,
+                          path: `orders/${key}`
+                      }));
+
+                      setExtraFoundOrders(prev => {
+                          const existingPaths = new Set(prev.map(o => o.path));
+                          const newOnes = foundList.filter(o => !existingPaths.has(o.path));
+                          return [...prev, ...newOnes];
+                      });
+                  } else {
+                      // Fallback for older lookup system
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
-                      let orderPath = lookupSnap.exists() ? lookupSnap.val() : `orders/${searchTerm}`;
-                      
-                      // Attempt 2: Direct Path
-                      const orderSnap = await get(ref(database, orderPath));
-                      if (orderSnap.exists()) {
-                          const foundOrder = { ...orderSnap.val(), id: searchTerm, path: orderPath };
-                          setExtraFoundOrders(prev => {
-                              const exists = prev.some(o => o.id === foundOrder.id);
-                              return exists ? prev : [...prev, foundOrder];
-                          });
-                      } else {
+                      if (lookupSnap.exists()) {
+                          const path = lookupSnap.val();
+                          const orderSnap = await get(ref(database, path));
+                          if (orderSnap.exists()) {
+                              setExtraFoundOrders(prev => [...prev, { ...orderSnap.val(), id: searchTerm, path }]);
+                          }
+                      } else if (alreadyFound.length === 0) {
                           setSearchNotFound(true);
                       }
-                  } catch (e) {
-                      console.error("Deep search error:", e);
-                  } finally {
-                      setIsDeepSearching(false);
                   }
+              } catch (e) {
+                  console.error("Deep search error:", e);
+              } finally {
+                  setIsDeepSearching(false);
               }
           }
       };
@@ -205,13 +230,10 @@ export default function OrdersPage() {
     return Object.entries(counts).map(([name, value]) => ({ name, value }));
   }, [filteredOrders]);
 
-  const handleTemplateDownload = () => {
-    const sheetData = [{ 'رقم الاوردر': '', 'التاريخ': '', 'اسم العميل': '', 'رقم التليفون': '', 'المنطقة': '', 'العنوان بالتفصيل': '', 'الطلبات': '', 'الاجمالي': '', 'المودريتور': '', 'حالة الاوردر': '' }];
-    const ws = XLSX.utils.json_to_sheet(sheetData);
-    const wb = { Sheets: { 'template': ws }, SheetNames: ['template'] };
-    const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    saveAs(new Blob([buffer]), "orders_import_template.xlsx");
-  }
+  const duplicatesCount = React.useMemo(() => {
+      if (!searchTerm) return 0;
+      return filteredOrders.filter(o => o.id === searchTerm).length;
+  }, [filteredOrders, searchTerm]);
 
   return (
     <div>
@@ -225,35 +247,34 @@ export default function OrdersPage() {
           </div>
         }
       >
-        <Dialog open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <PlusCircle className="me-2 h-4 w-4" />
-              {language === 'ar' ? 'طلب جديد' : 'New Order'}
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
-            <DialogHeader>
-              <DialogTitle>{language === 'ar' ? 'إنشاء طلب جديد' : 'Create New Order'}</DialogTitle>
-              <DialogDescription>{language === 'ar' ? 'املأ التفاصيل أدناه لإنشاء طلب جديد.' : 'Fill in the details below to create a new order.'}</DialogDescription>
-            </DialogHeader>
-            <div className="py-4"><OrderForm onSuccess={() => setIsNewOrderOpen(false)} /></div>
-          </DialogContent>
-        </Dialog>
-        
-        <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-                <Button variant="outline"><MoreHorizontal className="me-2 h-4 w-4" />{language === 'ar' ? 'إجراءات' : 'Actions'}</Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-                <DropdownMenuItem onSelect={() => document.getElementById('import-orders')?.click()}>
-                    <Upload className="me-2 h-4 w-4" />{language === 'ar' ? 'استيراد' : 'Import'}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={handleTemplateDownload}>
-                    <Download className="me-2 h-4 w-4" />{language === 'ar' ? 'تحميل قالب' : 'Download Template'}
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex flex-wrap gap-2">
+            <Dialog open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen}>
+            <DialogTrigger asChild>
+                <Button>
+                <PlusCircle className="me-2 h-4 w-4" />
+                {language === 'ar' ? 'طلب جديد' : 'New Order'}
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
+                <DialogHeader>
+                <DialogTitle>{language === 'ar' ? 'إنشاء طلب جديد' : 'Create New Order'}</DialogTitle>
+                <DialogDescription>{language === 'ar' ? 'املأ التفاصيل أدناه لإنشاء طلب جديد.' : 'Fill in the details below to create a new order.'}</DialogDescription>
+                </DialogHeader>
+                <div className="py-4"><OrderForm onSuccess={() => setIsNewOrderOpen(false)} /></div>
+            </DialogContent>
+            </Dialog>
+            
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline"><MoreHorizontal className="me-2 h-4 w-4" />{language === 'ar' ? 'إجراءات' : 'Actions'}</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                    <DropdownMenuItem onSelect={() => document.getElementById('import-orders')?.click()}>
+                        <Upload className="me-2 h-4 w-4" />{language === 'ar' ? 'استيراد' : 'Import'}
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </div>
 
         <input type="file" id="import-orders" className="hidden" accept=".xlsx, .xls, .csv" onChange={() => {}} />
       </PageHeader>
@@ -269,7 +290,7 @@ export default function OrdersPage() {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex flex-col sm:flex-row gap-4 items-center">
               {hasMultiGovAccess && (
                   <div className="w-full sm:w-64">
                     <Select value={govFilter} onValueChange={setGovFilter}>
@@ -304,24 +325,44 @@ export default function OrdersPage() {
                   ))}
                 </SelectContent>
               </Select>
+              
+              {searchTerm && (
+                  <Button variant="ghost" size="sm" onClick={() => { setSearchTerm(""); setExtraFoundOrders([]); }} className="text-muted-foreground">
+                      <RefreshCw className="h-3 w-3 me-1" />
+                      {language === 'ar' ? 'مسح البحث' : 'Clear'}
+                  </Button>
+              )}
           </div>
+          
+          {duplicatesCount > 1 && (
+            <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg flex items-center gap-2 text-sm">
+                <AlertCircle className="h-4 w-4" />
+                <span>
+                    {language === 'ar' 
+                        ? `تنبيه: تم العثور على ${duplicatesCount} سجلات تحمل نفس الرقم "${searchTerm}". يرجى مراجعة البيانات.` 
+                        : `Warning: Found ${duplicatesCount} entries with ID "${searchTerm}". Please review.`}
+                </span>
+            </div>
+          )}
         </div>
         <Card className="lg:col-span-1">
             <CardHeader className="p-4"><CardTitle className="text-sm font-medium">{language === 'ar' ? 'ملخص الحالات' : 'Status Summary'}</CardTitle></CardHeader>
             <CardContent className="p-4">
                 <OrdersStatusPieChart data={ordersByStatus} />
-                {isDeepSearching && (
-                    <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-muted-foreground animate-pulse">
-                        <Search className="h-3 w-3" />
-                        {language === 'ar' ? 'جاري البحث في الأرشيف...' : 'Searching database...'}
-                    </div>
-                )}
-                {searchNotFound && searchTerm && (
-                    <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-destructive">
-                        <AlertCircle className="h-3 w-3" />
-                        {language === 'ar' ? 'لم يتم العثور على هذا الرقم في الأرشيف' : 'Order not found in archive'}
-                    </div>
-                )}
+                <div className="mt-4 space-y-2">
+                    {isDeepSearching && (
+                        <div className="flex items-center justify-center gap-2 text-[10px] text-primary animate-pulse font-bold">
+                            <Search className="h-3 w-3" />
+                            {language === 'ar' ? 'جاري البحث في قاعدة البيانات...' : 'Searching database...'}
+                        </div>
+                    )}
+                    {searchNotFound && searchTerm && (
+                        <div className="flex items-center justify-center gap-2 text-[10px] text-destructive font-bold">
+                            <AlertCircle className="h-3 w-3" />
+                            {language === 'ar' ? 'رقم الطلب غير موجود نهائياً' : 'Order ID not found in database'}
+                        </div>
+                    )}
+                </div>
             </CardContent>
         </Card>
       </div>

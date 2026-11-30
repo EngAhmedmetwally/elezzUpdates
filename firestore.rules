@@ -9,6 +9,7 @@
     },
     "orders": {
       ".indexOn": [
+        "id",
         "createdAt",
         "customerPhone1",
         "status",
