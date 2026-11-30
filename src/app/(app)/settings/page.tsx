@@ -10,6 +10,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { useDatabase, useUser } from "@/firebase";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
@@ -36,7 +37,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OrderStatusSettings } from "./components/order-status-settings";
-import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, Info } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, Info, ExternalLink } from "lucide-react";
 
 
 const receiptSettingsSchema = z.object({
@@ -78,6 +79,7 @@ type AppSettingsFormValues = z.infer<typeof appSettingsSchema>;
 
 
 export default function SettingsPage() {
+  const router = useRouter();
   const { language } = useLanguage();
   const { toast } = useToast();
   const database = useDatabase();
@@ -187,10 +189,6 @@ export default function SettingsPage() {
     }
   }
 
-  /**
-   * أداة تشخيص شاملة لإيجاد التكرارات في أرقام الطلبات (orderId)
-   * تبحث في محتوى الكائنات وليس فقط المفاتيح.
-   */
   const handleRunDiagnostics = async () => {
       if (!database || !isEmergencyAdmin) return;
       setIsProcessing(true);
@@ -209,12 +207,10 @@ export default function SettingsPage() {
           const duplicates: string[] = [];
           let count = 0;
 
-          // وظيفة لمعالجة البيانات بشكل تكراري (Recursive) للوصول لكافة الطلبات في أي مستوى
           const processNode = (obj: any) => {
               Object.keys(obj).forEach(key => {
                   const item = obj[key];
                   if (item && item.createdAt && (item.id || key)) {
-                      // نأخذ الـ ID من داخل الكائن أو من المفتاح
                       const orderId = item.id || key;
                       if (!idCounts.has(orderId)) {
                           idCounts.set(orderId, []);
@@ -231,7 +227,7 @@ export default function SettingsPage() {
 
           idCounts.forEach((keys, id) => {
               if (keys.length > 1) {
-                  duplicates.push(`${id} (${keys.length} مرات)`);
+                  duplicates.push(`${id} (مكرر ${keys.length} مرات)`);
               }
           });
 
@@ -243,7 +239,7 @@ export default function SettingsPage() {
           
           toast({ 
             title: language === 'ar' ? 'اكتمل الفحص الشامل' : 'Deep Scan Complete',
-            description: language === 'ar' ? `تم مسح ${count} طلب.` : `Scanned ${count} orders.`
+            description: language === 'ar' ? `تم مسح ${count} سجل.` : `Scanned ${count} records.`
           });
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
@@ -266,7 +262,6 @@ export default function SettingsPage() {
                 const item = obj[key];
                 const currentPath = `${path}/${key}`;
                 if (item && item.createdAt && item.id) {
-                    // نربط رقم الطلب بمساره الفعلي في قاعدة البيانات
                     updates[`order-lookup/${item.id}`] = currentPath;
                 } else if (typeof item === 'object' && item !== null) {
                     scanAndIndex(item, currentPath);
@@ -446,15 +441,29 @@ export default function SettingsPage() {
                                 <div className="space-y-2">
                                     <div className="flex items-center gap-2 text-destructive font-bold text-sm">
                                         <AlertCircle className="h-4 w-4" />
-                                        {language === 'ar' ? 'أرقام الطلبات المكررة المكتشفة:' : 'Detailed Duplicates Found:'}
+                                        {language === 'ar' ? 'أرقام الطلبات المكررة (اضغط للذهاب للبحث):' : 'Detailed Duplicates Found (Click to search):'}
                                     </div>
                                     <div className="flex flex-wrap gap-2">
-                                        {diagnosticsResult.duplicates.map(id => (
-                                            <code key={id} className="bg-red-100 text-red-700 px-2 py-1 rounded text-xs font-mono">{id}</code>
-                                        ))}
+                                        {diagnosticsResult.duplicates.map(entry => {
+                                            const orderId = entry.split(' ')[0];
+                                            return (
+                                                <Button 
+                                                    key={entry} 
+                                                    variant="secondary" 
+                                                    size="sm" 
+                                                    className="bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 h-7 text-xs font-mono"
+                                                    onClick={() => router.push(`/orders?search=${orderId}`)}
+                                                >
+                                                    {entry}
+                                                    <ExternalLink className="ms-1.5 h-2.5 w-2.5 opacity-50" />
+                                                </Button>
+                                            );
+                                        })}
                                     </div>
-                                    <p className="text-xs text-muted-foreground mt-2 italic">
-                                        {language === 'ar' ? '* لحل التكرار: ابحث عن الرقم المكرر في شاشة الطلبات واحذف السجل الإضافي الخاطئ.' : '* To solve: Search for the duplicate ID in the orders screen and delete the incorrect extra entry.'}
+                                    <p className="text-xs text-muted-foreground mt-2 italic bg-background p-2 rounded border">
+                                        {language === 'ar' 
+                                            ? "* لحل التكرار: اضغط على الرقم أعلاه، ثم من قائمة الإجراءات (Actions) في شاشة الطلبات، قم بحذف النسخة الزائدة." 
+                                            : "* To solve: Click the number above, then from the Actions menu in Orders screen, delete the extra entry."}
                                     </p>
                                 </div>
                             ) : (

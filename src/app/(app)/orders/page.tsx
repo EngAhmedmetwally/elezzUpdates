@@ -2,9 +2,10 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Upload, MoreHorizontal, MapPin, Search, AlertCircle, RefreshCw, Database } from "lucide-react";
+import { PlusCircle, Upload, MoreHorizontal, MapPin, Search, AlertCircle, RefreshCw, Database, Trash2 } from "lucide-react";
 import { OrdersClient } from "./components/client";
 import { getOrderColumns } from "./components/columns";
 import {
@@ -41,6 +42,7 @@ import { Input } from "@/components/ui/input";
 
 
 export default function OrdersPage() {
+  const searchParams = useSearchParams();
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
   const { language } = useLanguage();
   const { toast } = useToast();
@@ -66,6 +68,12 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [govFilter, setGovFilter] = React.useState("all");
   const [visibleCount, setVisibleCount] = React.useState(25);
+
+  // Initialize search from URL if present
+  React.useEffect(() => {
+      const q = searchParams.get('search');
+      if (q) setSearchTerm(q);
+  }, [searchParams]);
 
   const isAdmin = React.useMemo(() => 
     user?.role === 'Admin' || user?.email === 'emergency.admin@elezz.com', 
@@ -95,7 +103,6 @@ export default function OrdersPage() {
     let result = [...combinedOrders];
     const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
-    // إذا كان البحث برقم طلب محدد، نظهر كافة النتائج المتاحة (بما فيها المكررات)
     if (isSpecificIdSearch) {
         const lowerSearch = searchTerm.toLowerCase();
         return result.filter(order => 
@@ -152,10 +159,6 @@ export default function OrdersPage() {
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
-  /**
-   * محرك البحث العميق - Deep Search
-   * يبحث في كامل قاعدة البيانات عن الحقل 'id' داخل الطلبات
-   */
   React.useEffect(() => {
       const handleDeepSearch = async () => {
           if (!database || !searchTerm || searchTerm.length < 3) {
@@ -163,14 +166,12 @@ export default function OrdersPage() {
               return;
           }
           
-          // نبحث فقط إذا كان المدخل رقماً (رقم طلب)
           if (/^\d+$/.test(searchTerm)) {
               const alreadyFound = combinedOrders.filter(o => o.id === searchTerm);
               
               setIsDeepSearching(true);
               setSearchNotFound(false);
               try {
-                  // نبحث عن كافة السجلات التي تحمل هذا الـ id في حقل داخلي
                   const idQuery = query(ref(database, 'orders'), orderByChild('id'), equalTo(searchTerm));
                   const snapshot = await get(idQuery);
 
@@ -178,7 +179,7 @@ export default function OrdersPage() {
                       const data = snapshot.val();
                       const foundList: Order[] = Object.keys(data).map(key => ({
                           ...data[key],
-                          id: searchTerm,
+                          id: data[key].id || searchTerm,
                           path: `orders/${key}`
                       }));
 
@@ -188,7 +189,6 @@ export default function OrdersPage() {
                           return [...prev, ...newOnes];
                       });
                   } else {
-                      // محاولة أخيرة عبر جدول البحث المباشر
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
                       if (lookupSnap.exists()) {
                           const path = lookupSnap.val();
@@ -196,7 +196,7 @@ export default function OrdersPage() {
                           if (orderSnap.exists()) {
                               setExtraFoundOrders(prev => {
                                   if (prev.some(o => o.path === path)) return prev;
-                                  return [...prev, { ...orderSnap.val(), id: searchTerm, path }];
+                                  return [...prev, { ...orderSnap.val(), id: orderSnap.val().id || searchTerm, path }];
                               });
                           }
                       } else if (alreadyFound.length === 0) {
@@ -281,7 +281,7 @@ export default function OrdersPage() {
         <input type="file" id="import-orders" className="hidden" accept=".xlsx, .xls, .csv" onChange={() => {}} />
       </PageHeader>
 
-      {/* قسم البحث الموحد المطور لكشف التكرارات */}
+      {/* Unified Search Section */}
       <Card className="border-orange-200 bg-orange-50/30 shadow-sm overflow-hidden">
         <CardContent className="p-4">
             <div className="flex flex-col md:flex-row gap-4 items-center">
@@ -309,13 +309,20 @@ export default function OrdersPage() {
             </div>
             
             {duplicatesCount > 1 && (
-                <div className="mt-3 p-3 bg-red-100 border border-red-200 text-red-800 rounded-lg flex items-center gap-3 animate-pulse">
-                    <AlertCircle className="h-5 w-5 shrink-0" />
-                    <span className="font-bold text-sm">
-                        {language === 'ar' 
-                            ? `تنبيه: تم العثور على ${duplicatesCount} سجلات مكررة تحمل الرقم "${searchTerm}" في قاعدة البيانات!` 
-                            : `Warning: Found ${duplicatesCount} duplicated records for ID "${searchTerm}" in database!`}
-                    </span>
+                <div className="mt-3 p-3 bg-red-100 border border-red-200 text-red-800 rounded-lg flex items-start gap-3 animate-in fade-in duration-300">
+                    <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                        <span className="font-bold text-sm">
+                            {language === 'ar' 
+                                ? `تنبيه: تم العثور على ${duplicatesCount} سجلات مكررة تحمل الرقم "${searchTerm}" في قاعدة البيانات!` 
+                                : `Warning: Found ${duplicatesCount} duplicated records for ID "${searchTerm}" in database!`}
+                        </span>
+                        <p className="text-xs mt-1 opacity-90">
+                            {language === 'ar' 
+                                ? "يُنصح بمراجعة السجلات أدناه وحذف السجل الإضافي الخاطئ من قائمة الإجراءات." 
+                                : "We recommend reviewing the records below and deleting the incorrect entry from the actions menu."}
+                        </p>
+                    </div>
                 </div>
             )}
             

@@ -9,18 +9,21 @@ import { syncEvents } from '@/lib/sync-events';
 
 /**
  * Robust processing for a single order snapshot.
+ * Fix: Preserves the internal 'id' field (like 26382) if it exists,
+ * instead of overwriting it with the RTDB key.
  */
 const processSingleOrder = (key: string, item: any): Order | null => {
     if (!item || typeof item !== 'object') return null;
     
     // If it's a flat order
     if (item.createdAt && item.customerName) {
-        return { ...item, id: key, path: `orders/${key}` };
+        return { 
+            ...item, 
+            id: item.id || key, // Use internal id if available, fallback to key
+            path: `orders/${key}` 
+        };
     }
     
-    // Note: Child listeners on a nested structure (year/month/day) 
-    // will return the Year object as a child, which isn't efficient.
-    // This hook works best with FLAT structures.
     return null;
 };
 
@@ -70,9 +73,7 @@ export function useRealtimeCachedCollection<T>(
         // Optimization: Stop listening when tab is hidden to save data
         const handleVisibilityChange = () => {
             if (document.hidden) {
-                // We could detach here and re-attach on visible, 
-                // but RTDB handles this somewhat. For max savings:
-                // off(targetRef);
+                // Stopped listeners could go here
             }
         };
         document.addEventListener("visibilitychange", handleVisibilityChange);
