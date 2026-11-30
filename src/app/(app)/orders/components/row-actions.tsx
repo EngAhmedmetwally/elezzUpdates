@@ -2,7 +2,7 @@
 "use client";
 
 import * as React from "react";
-import { MoreHorizontal, Trash2, Copy, Eye, Hash, Loader2 } from "lucide-react";
+import { MoreHorizontal, Trash2, Copy, Eye, Hash, Loader2, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useLanguage } from "@/components/language-provider";
 import type { Order } from "@/lib/types";
@@ -39,7 +39,7 @@ import { Label } from "@/components/ui/label";
 import { WhatsappIcon } from "@/components/icons/whatsapp-icon";
 import { formatPhoneNumberForWhatsApp } from "@/lib/utils";
 import { useDatabase, useUser } from "@/firebase";
-import { ref, remove, update, get } from "firebase/database";
+import { ref, remove, update, get, runTransaction } from "firebase/database";
 import { useToast } from "@/hooks/use-toast";
 
 interface RowActionsProps {
@@ -55,7 +55,6 @@ export function RowActions({ order, onUpdate }: RowActionsProps) {
   
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = React.useState(false);
   const [isChangeIdOpen, setIsChangeIdOpen] = React.useState(false);
-  const [newId, setNewId] = React.useState("");
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const isAdmin = user?.role === 'Admin' || user?.email === 'emergency.admin@elezz.com';
@@ -80,41 +79,42 @@ export function RowActions({ order, onUpdate }: RowActionsProps) {
       }
   };
 
-  const handleChangeId = async () => {
-    if (!database || !order.path || !newId) return;
+  const handleAutoGenerateNewId = async () => {
+    if (!database || !order.path) return;
     
     setIsSubmitting(true);
     try {
-        // 1. Check if new ID already exists
-        const checkSnap = await get(ref(database, `order-lookup/${newId}`));
-        if (checkSnap.exists()) {
-            toast({ 
-                variant: 'destructive', 
-                title: language === 'ar' ? 'الرقم موجود بالفعل' : 'ID Already Exists',
-                description: language === 'ar' ? 'هذا الرقم مستخدم لطلب آخر، اختر رقماً مختلفاً.' : 'This ID is already used by another order.'
-            });
-            setIsSubmitting(false);
-            return;
-        }
+        // 1. Generate new ID using the counter (Same logic as New Order)
+        const transactionResult = await runTransaction(ref(database, 'counters/orders'), (current) => {
+            if (current === null) return 20001;
+            return current + 1;
+        });
+
+        if (!transactionResult.committed) throw new Error('Failed to generate new sequential ID');
+        const generatedId = String(transactionResult.snapshot.val());
 
         const updates: { [key: string]: any } = {};
         const oldId = order.id;
 
         // 2. Update the ID inside the order record
-        updates[`${order.path}/id`] = newId;
+        updates[`${order.path}/id`] = generatedId;
         
-        // 3. Update lookup table
-        updates[`order-lookup/${newId}`] = order.path;
+        // 3. Update lookup table to point to this order path
+        updates[`order-lookup/${generatedId}`] = order.path;
         
         // 4. Update customer-orders index
         if (order.customerPhone1) {
             updates[`customer-orders/${order.customerPhone1}/${oldId}`] = null;
-            updates[`customer-orders/${order.customerPhone1}/${newId}`] = true;
+            updates[`customer-orders/${order.customerPhone1}/${generatedId}`] = true;
         }
 
         await update(ref(database), updates);
         
-        toast({ title: language === 'ar' ? 'تم تغيير الرقم بنجاح' : 'ID Changed Successfully' });
+        toast({ 
+            title: language === 'ar' ? 'تم توليد رقم جديد' : 'New ID Assigned',
+            description: language === 'ar' ? `رقم الطلب الجديد هو: ${generatedId}` : `The new order ID is: ${generatedId}`
+        });
+        
         setIsChangeIdOpen(false);
         onUpdate();
     } catch (e: any) {
@@ -145,8 +145,8 @@ export function RowActions({ order, onUpdate }: RowActionsProps) {
           
           {isAdmin && (
               <DropdownMenuItem onSelect={() => setIsChangeIdOpen(true)}>
-                <Hash className="me-2 h-4 w-4" />
-                {language === 'ar' ? 'تغيير رقم الطلب' : 'Change Order ID'}
+                <RefreshCw className="me-2 h-4 w-4" />
+                {language === 'ar' ? 'تغيير الرقم تلقائياً' : 'Auto Change ID'}
               </DropdownMenuItem>
           )}
 
@@ -177,39 +177,42 @@ export function RowActions({ order, onUpdate }: RowActionsProps) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Change ID Dialog */}
+      {/* Change ID Dialog - Now Fully Automatic */}
       <Dialog open={isChangeIdOpen} onOpenChange={setIsChangeIdOpen}>
           <DialogContent>
               <DialogHeader>
-                  <DialogTitle>{language === 'ar' ? 'تغيير رقم الطلب' : 'Change Order ID'}</DialogTitle>
+                  <DialogTitle>{language === 'ar' ? 'تغيير رقم الطلب المكرر' : 'Reassign Duplicate ID'}</DialogTitle>
                   <DialogDescription>
                       {language === 'ar' 
-                        ? 'هذا الإجراء سيقوم بتغيير الرقم التعريفي لهذا السجل فقط. مفيد جداً لحل مشكلة التكرار.' 
-                        : 'This action will change the ID for this specific record only. Useful for solving duplicates.'}
+                        ? 'سيقوم النظام بسحب رقم تسلسلي جديد من العداد وتخصيصه لهذا الطلب لحل مشكلة التكرار.' 
+                        : 'The system will pull a new sequential ID from the counter and assign it to this order to solve the duplication.'}
                   </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4 text-start">
-                  <div className="space-y-2">
-                      <Label>{language === 'ar' ? 'الرقم الحالي' : 'Current ID'}</Label>
-                      <Input value={order.id} disabled className="bg-muted" />
+                  <div className="p-4 bg-muted rounded-lg space-y-2 border">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wider">{language === 'ar' ? 'البيانات الحالية' : 'Current Info'}</p>
+                      <div className="flex justify-between items-center">
+                          <span className="text-sm font-medium">{language === 'ar' ? 'الرقم المكرر:' : 'Duplicate ID:'}</span>
+                          <span className="font-mono font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded border border-red-100">{order.id}</span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                          <span className="text-sm font-medium">{language === 'ar' ? 'العميل:' : 'Customer:'}</span>
+                          <span className="text-sm">{order.customerName}</span>
+                      </div>
                   </div>
-                  <div className="space-y-2">
-                      <Label>{language === 'ar' ? 'الرقم الجديد' : 'New ID'}</Label>
-                      <Input 
-                        placeholder={language === 'ar' ? 'أدخل الرقم الجديد...' : 'Enter new ID...'} 
-                        value={newId} 
-                        onChange={(e) => setNewId(e.target.value)}
-                        autoFocus
-                      />
+                  
+                  <div className="bg-blue-50 border border-blue-100 p-3 rounded-lg text-blue-800 text-xs flex gap-2">
+                      <Hash className="h-4 w-4 shrink-0" />
+                      <p>{language === 'ar' ? 'سيتم توليد الرقم التالي تلقائياً لضمان عدم حدوث تكرار مرة أخرى.' : 'The next sequential number will be generated automatically to ensure no more conflicts.'}</p>
                   </div>
               </div>
               <DialogFooter>
                   <Button variant="outline" onClick={() => setIsChangeIdOpen(false)} disabled={isSubmitting}>
                       {language === 'ar' ? 'إلغاء' : 'Cancel'}
                   </Button>
-                  <Button onClick={handleChangeId} disabled={isSubmitting || !newId}>
-                      {isSubmitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
-                      {language === 'ar' ? 'تحديث الرقم' : 'Update ID'}
+                  <Button onClick={handleAutoGenerateNewId} disabled={isSubmitting}>
+                      {isSubmitting ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <RefreshCw className="me-2 h-4 w-4" />}
+                      {language === 'ar' ? 'توليد رقم جديد فوراً' : 'Generate New ID Now'}
                   </Button>
               </DialogFooter>
           </DialogContent>
