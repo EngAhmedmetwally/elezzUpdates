@@ -286,14 +286,14 @@ export default function OrdersPage() {
       </PageHeader>
 
       {/* Improved High-Visibility Search Section */}
-      <Card className="border-primary/40 bg-background shadow-lg overflow-hidden border-2">
+      <Card className="border-primary shadow-lg overflow-hidden border-2">
         <CardContent className="p-5">
             <div className="flex flex-col md:flex-row gap-4 items-center">
                 <div className="flex-1 w-full relative">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-6 w-6 text-primary z-10" />
                     <Input 
-                        placeholder={language === 'ar' ? 'ابحث برقم الطلب، اسم العميل، أو رقم الهاتف...' : 'Search by Order ID, Name, or Phone Number...'}
-                        className="h-14 pl-12 text-xl font-bold border-primary/30 focus-visible:ring-primary bg-muted/50 text-foreground placeholder:text-muted-foreground/60 placeholder:font-normal"
+                        placeholder={language === 'ar' ? 'رقم طلب، هاتف، أو اسم العميل...' : 'Order ID, Phone, or Name...'}
+                        className="h-14 pl-12 text-xl font-black border-primary focus-visible:ring-primary bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 placeholder:text-slate-500 placeholder:font-normal"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
