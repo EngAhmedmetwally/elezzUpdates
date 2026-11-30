@@ -95,6 +95,7 @@ export default function OrdersPage() {
     let result = [...combinedOrders];
     const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
+    // If searching for a specific numeric ID, show ALL matches (even duplicates)
     if (isSpecificIdSearch) {
         const lowerSearch = searchTerm.toLowerCase();
         return result.filter(order => 
@@ -151,6 +152,7 @@ export default function OrdersPage() {
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
+  // Deep Search Logic: Check entire DB and index for specific ID
   React.useEffect(() => {
       const handleDeepSearch = async () => {
           if (!database || !searchTerm || searchTerm.length < 3) {
@@ -164,6 +166,7 @@ export default function OrdersPage() {
               setIsDeepSearching(true);
               setSearchNotFound(false);
               try {
+                  // 1. Check direct indexing on /orders
                   const idQuery = query(ref(database, 'orders'), orderByChild('id'), equalTo(searchTerm));
                   const snapshot = await get(idQuery);
 
@@ -181,12 +184,16 @@ export default function OrdersPage() {
                           return [...prev, ...newOnes];
                       });
                   } else {
+                      // 2. Check the lookup table for nested paths
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
                       if (lookupSnap.exists()) {
                           const path = lookupSnap.val();
                           const orderSnap = await get(ref(database, path));
                           if (orderSnap.exists()) {
-                              setExtraFoundOrders(prev => [...prev, { ...orderSnap.val(), id: searchTerm, path }]);
+                              setExtraFoundOrders(prev => {
+                                  if (prev.some(o => o.path === path)) return prev;
+                                  return [...prev, { ...orderSnap.val(), id: searchTerm, path }];
+                              });
                           }
                       } else if (alreadyFound.length === 0) {
                           setSearchNotFound(true);
@@ -222,9 +229,9 @@ export default function OrdersPage() {
   }, [filteredOrders]);
 
   const duplicatesCount = React.useMemo(() => {
-      if (!searchTerm) return 0;
-      return filteredOrders.filter(o => o.id === searchTerm).length;
-  }, [filteredOrders, searchTerm]);
+      if (!searchTerm || !/^\d+$/.test(searchTerm)) return 0;
+      return combinedOrders.filter(o => o.id === searchTerm).length;
+  }, [combinedOrders, searchTerm]);
 
   return (
     <div className="space-y-6">
@@ -285,7 +292,7 @@ export default function OrdersPage() {
                     {isDeepSearching && (
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
                              <RefreshCw className="h-4 w-4 text-orange-600 animate-spin" />
-                             <span className="text-[10px] font-bold text-orange-600 animate-pulse">{language === 'ar' ? 'بحث عميق...' : 'Deep Search...'}</span>
+                             <span className="text-[10px] font-bold text-orange-600 animate-pulse">{language === 'ar' ? 'جاري البحث في الأرشيف...' : 'Searching Archive...'}</span>
                         </div>
                     )}
                 </div>
@@ -298,7 +305,7 @@ export default function OrdersPage() {
             </div>
             
             {duplicatesCount > 1 && (
-                <div className="mt-3 p-3 bg-red-100 border border-red-200 text-red-800 rounded-lg flex items-center gap-3 animate-bounce">
+                <div className="mt-3 p-3 bg-red-100 border border-red-200 text-red-800 rounded-lg flex items-center gap-3 animate-pulse">
                     <AlertCircle className="h-5 w-5 shrink-0" />
                     <span className="font-bold text-sm">
                         {language === 'ar' 
@@ -310,12 +317,11 @@ export default function OrdersPage() {
             
             {searchNotFound && searchTerm && !isDeepSearching && (
                 <div className="mt-3 p-2 bg-muted text-muted-foreground text-xs text-center rounded">
-                    {language === 'ar' ? 'لم يتم العثور على هذا الرقم نهائياً.' : 'Order ID not found anywhere.'}
+                    {language === 'ar' ? 'لم يتم العثور على هذا الرقم في الأرشيف أو السجلات الحالية.' : 'Order ID not found in archive or current records.'}
                 </div>
             )}
         </CardContent>
       </Card>
-      {/* --------------------------- */}
       
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
         <div className="lg:col-span-3 space-y-4">

@@ -3,10 +3,7 @@
   "rules": {
     ".read": true,
     ".write": true,
-    "counters": {
-      ".read": true,
-      ".write": true
-    },
+    
     "orders": {
       ".indexOn": [
         "id",
@@ -14,13 +11,27 @@
         "customerPhone1",
         "status",
         "moderatorId",
-        "courierId"
+        "courierId",
+        "updatedAt",
+        "governorateId"
       ]
     },
+    
     "users": {
-      ".indexOn": [
-        "role"
-      ]
+      ".indexOn": ["username", "role", "status"]
+    },
+    
+    "customers": {
+      ".indexOn": ["customerPhone1", "customerName"]
+    },
+    
+    "order-lookup": {
+      ".read": true,
+      ".write": true
+    },
+    
+    "login-logs": {
+      ".indexOn": ["userId", "loginTime"]
     }
   }
 }
