@@ -31,7 +31,8 @@ import type { User, AppSettings, Permissions, Governorate } from "@/lib/types";
 import { useDatabase, useDoc, useMemoFirebase } from "@/firebase";
 import { ref, set, push, update } from "firebase/database";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import { AlertCircle, ShieldInfo } from "lucide-react";
+import { AlertCircle, ShieldInfo, Truck } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 
 const permissionsSchema = z.object({
@@ -199,9 +200,10 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
   const appSettingsRef = useMemoFirebase(() => database ? ref(database, 'app-settings/main') : null, [database]);
   const { data: appSettings } = useDoc<AppSettings>(appSettingsRef);
 
+  const billableUsers = allUsers?.filter(u => u.role !== 'Courier') || [];
   const maxUsers = appSettings?.maxUsers || 10;
-  const currentCount = allUsers?.length || 0;
-  const remaining = maxUsers - currentCount;
+  const currentBillableCount = billableUsers.length;
+  const remaining = maxUsers - currentBillableCount;
 
   const form = useForm<UserFormValues>({
     resolver: zodResolver(formSchema),
@@ -258,15 +260,15 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
         return;
     }
 
-    // Plan Limit Check
-    if (!isEditMode) {
-        if (currentCount >= maxUsers) {
+    // Plan Limit Check - Exempt Couriers
+    if (!isEditMode && data.role !== 'Courier') {
+        if (currentBillableCount >= maxUsers) {
             toast({ 
                 variant: "destructive", 
                 title: language === 'ar' ? "وصلت للحد الأقصى" : "Limit Reached", 
                 description: language === 'ar' 
-                    ? `لا يمكن إضافة أكثر من ${maxUsers} مستخدم في خطتك الحالية.` 
-                    : `You cannot add more than ${maxUsers} users in your current plan.` 
+                    ? `لا يمكن إضافة أكثر من ${maxUsers} مستخدم (وسطاء/مديرين) في خطتك الحالية.` 
+                    : `You cannot add more than ${maxUsers} billable users in your current plan.` 
             });
             setIsSubmitting(false);
             return;
@@ -299,14 +301,17 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
         } else {
             const newUserRef = push(ref(database, 'users'));
             const newUserId = newUserRef.key!;
-            const username = data.username!;
+            
+            // If it's a courier, username/password can be dummy or absent if system allows
+            const username = data.role === 'Courier' ? `courier_${newUserId.substring(1, 6)}` : data.username!;
+            const password = data.role === 'Courier' ? 'no_login' : data.password!;
             
             const newUser: User = {
                 id: newUserId,
                 name: data.fullName,
                 username: username,
                 email: `${username}@elezz.com`,
-                password: data.password!,
+                password: password,
                 role: data.role,
                 governorateId: data.governorateId,
                 phone1: data.phone1 || "",
@@ -339,13 +344,22 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         
-        {!isEditMode && (
+        {role === 'Courier' ? (
+             <div className="p-3 rounded-lg border flex items-center gap-3 text-sm bg-orange-50 border-orange-100 text-orange-800">
+                <Truck className="h-5 w-5" />
+                <p>
+                    {language === 'ar' 
+                        ? `المناديب غير محتسبين في الخطة. يمكنك إضافة أي عدد منهم.` 
+                        : `Couriers are not counted in the plan limit. You can add as many as you need.`}
+                </p>
+             </div>
+        ) : !isEditMode && (
              <div className={cn("p-3 rounded-lg border flex items-center gap-3 text-sm", remaining > 0 ? "bg-blue-50 border-blue-100 text-blue-800" : "bg-red-50 border-red-100 text-red-800")}>
                 {remaining > 0 ? <ShieldInfo className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
                 <p>
                     {language === 'ar' 
-                        ? `حالة الخطة: متبقي لك ${remaining} أماكن من أصل ${maxUsers} مسموح بها.` 
-                        : `Plan Status: You have ${remaining} slots left out of ${maxUsers} allowed.`}
+                        ? `حالة الخطة: متبقي لك ${remaining} أماكن للمستخدمين (وسطاء/مديرين).` 
+                        : `Plan Status: You have ${remaining} slots left for billable users.`}
                 </p>
              </div>
         )}
@@ -361,8 +375,30 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
             </FormItem>
           )}
         />
+        
+        <FormField
+          control={form.control}
+          name="role"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>{language === 'ar' ? 'نوع الحساب (الدور)' : 'Role'}</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value}>
+                <FormControl>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  <SelectItem value="Admin">{roles.Admin}</SelectItem>
+                  <SelectItem value="Moderator">{roles.Moderator}</SelectItem>
+                  <SelectItem value="Courier">{roles.Courier}</SelectItem>
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         {role !== 'Courier' && (
-            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-in fade-in duration-300">
                 <FormField
                 control={form.control}
                 name="username"
@@ -385,28 +421,8 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                     </FormItem>
                 )}
                 />
-            </>
+            </div>
         )}
-        <FormField
-          control={form.control}
-          name="role"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{language === 'ar' ? 'نوع الحساب (الدور)' : 'Role'}</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value}>
-                <FormControl>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                </FormControl>
-                <SelectContent>
-                  <SelectItem value="Admin">{roles.Admin}</SelectItem>
-                  <SelectItem value="Moderator">{roles.Moderator}</SelectItem>
-                  <SelectItem value="Courier">{roles.Courier}</SelectItem>
-                </SelectContent>
-              </Select>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
 
         <FormField
           control={form.control}
@@ -452,7 +468,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
         </div>
         
         {role !== 'Courier' && (
-        <>
+        <div className="space-y-6 animate-in fade-in duration-500">
             <FormField
             control={form.control}
             name="orderVisibility"
@@ -518,7 +534,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                 </AccordionContent>
             </AccordionItem>
             </Accordion>
-        </>
+        </div>
         )}
 
         <div className="flex justify-end gap-3 pt-4">

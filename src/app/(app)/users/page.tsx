@@ -35,9 +35,10 @@ export default function UsersPage() {
   const { data: appSettings } = useDoc<AppSettings>(appSettingsRef);
 
   const stats = React.useMemo(() => {
-      if (!users) return { total: 0, moderators: 0, couriers: 0, admins: 0 };
+      if (!users) return { total: 0, billable: 0, moderators: 0, couriers: 0, admins: 0 };
       return {
           total: users.length,
+          billable: users.filter(u => (u.role === 'Moderator' || u.role === 'Admin') && u.status === 'نشط').length,
           moderators: users.filter(u => u.role === 'Moderator' && u.status === 'نشط').length,
           couriers: users.filter(u => u.role === 'Courier' && u.status === 'نشط').length,
           admins: users.filter(u => u.role === 'Admin' && u.status === 'نشط').length,
@@ -67,8 +68,17 @@ export default function UsersPage() {
               <CardContent className="p-4 flex items-center gap-3">
                   <div className="p-2 bg-primary/10 rounded-lg text-primary"><Users className="h-5 w-5" /></div>
                   <div className="text-start">
-                      <p className="text-[10px] text-muted-foreground uppercase font-bold">{language === 'ar' ? 'إجمالي العدد' : 'Total'}</p>
-                      <p className="text-xl font-black">{stats.total} <span className="text-[10px] font-normal text-muted-foreground">/ {maxUsers || '∞'}</span></p>
+                      <p className="text-[10px] text-muted-foreground uppercase font-bold">{language === 'ar' ? 'إشغال الخطة' : 'Plan Usage'}</p>
+                      <p className="text-xl font-black">{stats.billable} <span className="text-[10px] font-normal text-muted-foreground">/ {maxUsers || '∞'}</span></p>
+                  </div>
+              </CardContent>
+          </Card>
+          <Card className="bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800/30">
+              <CardContent className="p-4 flex items-center gap-3">
+                  <div className="p-2 bg-orange-100 dark:bg-orange-900/30 rounded-lg text-orange-600"><Truck className="h-5 w-5" /></div>
+                  <div className="text-start">
+                      <p className="text-[10px] text-muted-foreground uppercase font-bold">{language === 'ar' ? 'المناديب (مفتوح)' : 'Couriers (Unlimited)'}</p>
+                      <p className="text-xl font-black text-orange-600">{stats.couriers}</p>
                   </div>
               </CardContent>
           </Card>
@@ -78,15 +88,6 @@ export default function UsersPage() {
                   <div className="text-start">
                       <p className="text-[10px] text-muted-foreground uppercase font-bold">{language === 'ar' ? 'الوسطاء' : 'Moderators'}</p>
                       <p className="text-xl font-black text-green-600">{stats.moderators}</p>
-                  </div>
-              </CardContent>
-          </Card>
-          <Card className="bg-orange-50 dark:bg-orange-950/20 border-orange-200 dark:border-orange-800/30">
-              <CardContent className="p-4 flex items-center gap-3">
-                  <div className="p-2 bg-orange-100 dark:bg-orange-900/30 rounded-lg text-orange-600"><Truck className="h-5 w-5" /></div>
-                  <div className="text-start">
-                      <p className="text-[10px] text-muted-foreground uppercase font-bold">{language === 'ar' ? 'المناديب' : 'Couriers'}</p>
-                      <p className="text-xl font-black text-orange-600">{stats.couriers}</p>
                   </div>
               </CardContent>
           </Card>
