@@ -191,7 +191,6 @@ export default function SettingsPage() {
       if (!database || !isEmergencyAdmin) return;
       setIsProcessing(true);
       try {
-          // 1. جلب كافة الطلبات
           const snapshot = await get(ref(database, 'orders'));
           const lookupSnapshot = await get(ref(database, 'order-lookup'));
           
@@ -206,21 +205,25 @@ export default function SettingsPage() {
           const duplicates: string[] = [];
           let count = 0;
 
-          Object.keys(allOrders).forEach(key => {
-              const order = allOrders[key];
-              // بعض الطلبات قد لا تحتوي على حقل id داخلي، نستخدم المفتاح في هذه الحالة
-              const orderId = order.id || key;
-              
-              if (!idCounts.has(orderId)) {
-                  idCounts.set(orderId, []);
-              }
-              idCounts.get(orderId)?.push(key);
-              count++;
-          });
+          const processNode = (obj: any) => {
+              Object.keys(obj).forEach(key => {
+                  const item = obj[key];
+                  if (item && item.createdAt && (item.id || key)) {
+                      const orderId = item.id || key;
+                      if (!idCounts.has(orderId)) idCounts.set(orderId, []);
+                      idCounts.get(orderId)?.push(key);
+                      count++;
+                  } else if (typeof item === 'object') {
+                      processNode(item);
+                  }
+              });
+          };
+
+          processNode(allOrders);
 
           idCounts.forEach((keys, id) => {
               if (keys.length > 1) {
-                  duplicates.push(`${id} (${keys.length} مرات)`);
+                  duplicates.push(`${id} (${keys.length} times)`);
               }
           });
 
@@ -247,11 +250,19 @@ export default function SettingsPage() {
         const allOrders = snapshot.val();
         const updates: { [key: string]: string } = {};
 
-        Object.keys(allOrders).forEach(key => {
-            const order = allOrders[key];
-            const orderId = order.id || key;
-            updates[`order-lookup/${orderId}`] = `orders/${key}`;
-        });
+        const scanAndIndex = (obj: any, path: string) => {
+            Object.keys(obj).forEach(key => {
+                const item = obj[key];
+                const currentPath = `${path}/${key}`;
+                if (item && item.createdAt && item.id) {
+                    updates[`order-lookup/${item.id}`] = currentPath;
+                } else if (typeof item === 'object') {
+                    scanAndIndex(item, currentPath);
+                }
+            });
+        };
+
+        scanAndIndex(allOrders, 'orders');
 
         await update(ref(database), updates);
         toast({ title: language === 'ar' ? 'تم إعادة بناء الفهرس بنجاح' : 'Indexing Rebuilt Successfully' });
@@ -281,15 +292,24 @@ export default function SettingsPage() {
       let count = 0;
       const allOrdersData = snapshot.val();
 
-      Object.keys(allOrdersData).forEach(key => {
-          const order = allOrdersData[key];
-          if (order && order.createdAt && new Date(order.createdAt) < deleteBeforeDate) {
-              updates[`orders/${key}`] = null;
-              updates[`order-lookup/${order.id}`] = null;
-              if (order.customerPhone1) updates[`customer-orders/${order.customerPhone1}/${order.id}`] = null;
-              count++;
-          }
-      });
+      const scanAndDelete = (obj: any, path: string) => {
+          Object.keys(obj).forEach(key => {
+              const item = obj[key];
+              const currentPath = `${path}/${key}`;
+              if (item && item.createdAt) {
+                  if (new Date(item.createdAt) < deleteBeforeDate) {
+                      updates[currentPath] = null;
+                      if (item.id) updates[`order-lookup/${item.id}`] = null;
+                      if (item.customerPhone1) updates[`customer-orders/${item.customerPhone1}/${item.id}`] = null;
+                      count++;
+                  }
+              } else if (typeof item === 'object') {
+                  scanAndDelete(item, currentPath);
+              }
+          });
+      };
+
+      scanAndDelete(allOrdersData, 'orders');
 
       if (count > 0) {
         await update(ref(database), updates);

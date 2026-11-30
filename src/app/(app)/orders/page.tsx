@@ -4,7 +4,7 @@
 import * as React from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Upload, Download, MoreHorizontal, MapPin, Search } from "lucide-react";
+import { PlusCircle, Upload, Download, MoreHorizontal, MapPin, Search, AlertCircle } from "lucide-react";
 import { OrdersClient } from "./components/client";
 import { getOrderColumns } from "./components/columns";
 import {
@@ -53,9 +53,9 @@ export default function OrdersPage() {
   const { data: recentOrders, isLoading } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   
-  // الحالة المحلية لتخزين الطلبات الإضافية الناتجة عن البحث العميق
   const [extraFoundOrders, setExtraFoundOrders] = React.useState<Order[]>([]);
   const [isDeepSearching, setIsDeepSearching] = React.useState(false);
+  const [searchNotFound, setSearchNotFound] = React.useState(false);
 
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
@@ -82,7 +82,6 @@ export default function OrdersPage() {
 
   const columns = React.useMemo(() => getOrderColumns(language, governorates || [], () => {}), [language, governorates]);
   
-  // دمج الطلبات الأخيرة مع الطلبات المكتشفة بالبحث العميق
   const combinedOrders = React.useMemo(() => {
     const map = new Map<string, Order>();
     recentOrders?.forEach(o => map.set(o.id, o));
@@ -92,9 +91,11 @@ export default function OrdersPage() {
 
   const filteredOrders = React.useMemo(() => {
     let result = [...combinedOrders];
+    const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
     // 1. Governorate & Personnel Visibility
     if (user) {
+        // Skip branch restriction for specific ID search if SuperAdmin
         if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
             result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
         }
@@ -116,7 +117,7 @@ export default function OrdersPage() {
         }
     }
 
-    // 2. Date Filter
+    // 2. Date Filter - Skip if searching for specific ID
     if (fromDate && toDate && !searchTerm) {
         const from = fromDate.getTime();
         const to = new Date(toDate).setHours(23, 59, 59, 999);
@@ -146,28 +147,33 @@ export default function OrdersPage() {
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
-  // منطق البحث العميق عند كتابة رقم طلب محدد
   React.useEffect(() => {
       const handleDeepSearch = async () => {
-          if (!database || !searchTerm || searchTerm.length < 3) return;
+          if (!database || !searchTerm || searchTerm.length < 3) {
+              setSearchNotFound(false);
+              return;
+          }
           
-          // إذا كان البحث عبارة عن رقم فقط، نقوم بمحاولة البحث العميق
           if (/^\d+$/.test(searchTerm)) {
-              const alreadyFound = filteredOrders.some(o => o.id === searchTerm);
+              const alreadyFound = combinedOrders.some(o => o.id === searchTerm);
               if (!alreadyFound) {
                   setIsDeepSearching(true);
+                  setSearchNotFound(false);
                   try {
+                      // Attempt 1: Lookup Index
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
-                      if (lookupSnap.exists()) {
-                          const orderPath = lookupSnap.val();
-                          const orderSnap = await get(ref(database, orderPath));
-                          if (orderSnap.exists()) {
-                              const foundOrder = { ...orderSnap.val(), id: searchTerm, path: orderPath };
-                              setExtraFoundOrders(prev => {
-                                  const exists = prev.some(o => o.id === foundOrder.id);
-                                  return exists ? prev : [...prev, foundOrder];
-                              });
-                          }
+                      let orderPath = lookupSnap.exists() ? lookupSnap.val() : `orders/${searchTerm}`;
+                      
+                      // Attempt 2: Direct Path
+                      const orderSnap = await get(ref(database, orderPath));
+                      if (orderSnap.exists()) {
+                          const foundOrder = { ...orderSnap.val(), id: searchTerm, path: orderPath };
+                          setExtraFoundOrders(prev => {
+                              const exists = prev.some(o => o.id === foundOrder.id);
+                              return exists ? prev : [...prev, foundOrder];
+                          });
+                      } else {
+                          setSearchNotFound(true);
                       }
                   } catch (e) {
                       console.error("Deep search error:", e);
@@ -180,7 +186,7 @@ export default function OrdersPage() {
 
       const timer = setTimeout(handleDeepSearch, 600);
       return () => clearTimeout(timer);
-  }, [searchTerm, database, filteredOrders]);
+  }, [searchTerm, database, combinedOrders]);
 
   const displayedOrders = React.useMemo(() => {
     return filteredOrders.slice(0, visibleCount);
@@ -308,6 +314,12 @@ export default function OrdersPage() {
                     <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-muted-foreground animate-pulse">
                         <Search className="h-3 w-3" />
                         {language === 'ar' ? 'جاري البحث في الأرشيف...' : 'Searching database...'}
+                    </div>
+                )}
+                {searchNotFound && searchTerm && (
+                    <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-destructive">
+                        <AlertCircle className="h-3 w-3" />
+                        {language === 'ar' ? 'لم يتم العثور على هذا الرقم في الأرشيف' : 'Order not found in archive'}
                     </div>
                 )}
             </CardContent>
