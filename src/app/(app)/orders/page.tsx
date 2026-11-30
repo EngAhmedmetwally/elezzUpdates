@@ -4,7 +4,7 @@
 import * as React from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Upload, Download, MoreHorizontal, MapPin } from "lucide-react";
+import { PlusCircle, Upload, Download, MoreHorizontal, MapPin, Search } from "lucide-react";
 import { OrdersClient } from "./components/client";
 import { getOrderColumns } from "./components/columns";
 import {
@@ -30,7 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useDatabase, useUser, useMemoFirebase } from "@/firebase";
-import { ref, query, limitToLast } from "firebase/database";
+import { ref, query, limitToLast, get } from "firebase/database";
 import type { Order, OrderStatus, Product, ShippingZone, Customer, Governorate } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
@@ -45,19 +45,17 @@ export default function OrdersPage() {
   const { user } = useUser();
   const database = useDatabase();
 
-  // OPTIMIZATION: Reduce limit from 500 to 200 for real-time sync.
-  // This saves significant bandwidth on mobile and busy systems.
   const ordersQuery = useMemoFirebase(() => {
     if (!database) return null;
     return query(ref(database, 'orders'), limitToLast(200));
   }, [database]);
 
-  const { data: allOrders, isLoading } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
+  const { data: recentOrders, isLoading } = useRealtimeCachedCollection<Order>('orders', ordersQuery);
   const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
   
-  useRealtimeCachedCollection<Product>('products');
-  useRealtimeCachedCollection<ShippingZone>('shipping-zones');
-  useRealtimeCachedCollection<Customer & {id: string}>('customers');
+  // الحالة المحلية لتخزين الطلبات الإضافية الناتجة عن البحث العميق
+  const [extraFoundOrders, setExtraFoundOrders] = React.useState<Order[]>([]);
+  const [isDeepSearching, setIsDeepSearching] = React.useState(false);
 
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
@@ -84,10 +82,16 @@ export default function OrdersPage() {
 
   const columns = React.useMemo(() => getOrderColumns(language, governorates || [], () => {}), [language, governorates]);
   
+  // دمج الطلبات الأخيرة مع الطلبات المكتشفة بالبحث العميق
+  const combinedOrders = React.useMemo(() => {
+    const map = new Map<string, Order>();
+    recentOrders?.forEach(o => map.set(o.id, o));
+    extraFoundOrders.forEach(o => map.set(o.id, o));
+    return Array.from(map.values());
+  }, [recentOrders, extraFoundOrders]);
+
   const filteredOrders = React.useMemo(() => {
-    if (!allOrders) return [];
-    
-    let result = [...allOrders];
+    let result = [...combinedOrders];
 
     // 1. Governorate & Personnel Visibility
     if (user) {
@@ -110,12 +114,10 @@ export default function OrdersPage() {
                  result = [];
              }
         }
-    } else {
-        result = [];
     }
 
-    // 2. Date Filter (Local)
-    if (fromDate && toDate) {
+    // 2. Date Filter
+    if (fromDate && toDate && !searchTerm) {
         const from = fromDate.getTime();
         const to = new Date(toDate).setHours(23, 59, 59, 999);
         result = result.filter(order => {
@@ -129,27 +131,62 @@ export default function OrdersPage() {
     if (searchTerm) {
         const lowerSearch = searchTerm.toLowerCase();
         result = result.filter(order => 
-            (order.id && order.id.toLowerCase().includes(lowerSearch)) ||
+            (order.id && String(order.id).toLowerCase().includes(lowerSearch)) ||
             (order.customerName && order.customerName.toLowerCase().includes(lowerSearch)) ||
             (order.customerPhone1 && order.customerPhone1.includes(searchTerm)) ||
             (order.facebookName && order.facebookName.toLowerCase().includes(lowerSearch))
         );
     }
 
-    // 4. Status Filter (Local)
+    // 4. Status Filter
     if (statusFilter !== "all") {
         result = result.filter(order => order.status === statusFilter);
     }
     
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [allOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
+  }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
+
+  // منطق البحث العميق عند كتابة رقم طلب محدد
+  React.useEffect(() => {
+      const handleDeepSearch = async () => {
+          if (!database || !searchTerm || searchTerm.length < 3) return;
+          
+          // إذا كان البحث عبارة عن رقم فقط، نقوم بمحاولة البحث العميق
+          if (/^\d+$/.test(searchTerm)) {
+              const alreadyFound = filteredOrders.some(o => o.id === searchTerm);
+              if (!alreadyFound) {
+                  setIsDeepSearching(true);
+                  try {
+                      const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
+                      if (lookupSnap.exists()) {
+                          const orderPath = lookupSnap.val();
+                          const orderSnap = await get(ref(database, orderPath));
+                          if (orderSnap.exists()) {
+                              const foundOrder = { ...orderSnap.val(), id: searchTerm, path: orderPath };
+                              setExtraFoundOrders(prev => {
+                                  const exists = prev.some(o => o.id === foundOrder.id);
+                                  return exists ? prev : [...prev, foundOrder];
+                              });
+                          }
+                      }
+                  } catch (e) {
+                      console.error("Deep search error:", e);
+                  } finally {
+                      setIsDeepSearching(false);
+                  }
+              }
+          }
+      };
+
+      const timer = setTimeout(handleDeepSearch, 600);
+      return () => clearTimeout(timer);
+  }, [searchTerm, database, filteredOrders]);
 
   const displayedOrders = React.useMemo(() => {
     return filteredOrders.slice(0, visibleCount);
   }, [filteredOrders, visibleCount]);
   
   const hasMoreOrders = visibleCount < filteredOrders.length;
-
   const loadMoreOrders = () => setVisibleCount(prev => prev + 25);
   
   const uniqueOrderStatuses: OrderStatus[] = ["تم التسجيل", "قيد التجهيز", "تم الشحن", "معلق", "مكتمل", "ملغي"];
@@ -218,8 +255,12 @@ export default function OrdersPage() {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-4 items-start">
         <div className="lg:col-span-3 space-y-4">
           <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1"><DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} /></div>
-            <div className="flex-1"><DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} /></div>
+            <div className="flex-1">
+                <DatePicker date={fromDate} onDateChange={setFromDate} placeholder={language === 'ar' ? 'من تاريخ' : 'From date'} />
+            </div>
+            <div className="flex-1">
+                <DatePicker date={toDate} onDateChange={setToDate} placeholder={language === 'ar' ? 'إلى تاريخ' : 'To date'} />
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-4">
@@ -261,7 +302,15 @@ export default function OrdersPage() {
         </div>
         <Card className="lg:col-span-1">
             <CardHeader className="p-4"><CardTitle className="text-sm font-medium">{language === 'ar' ? 'ملخص الحالات' : 'Status Summary'}</CardTitle></CardHeader>
-            <CardContent className="p-4"><OrdersStatusPieChart data={ordersByStatus} /></CardContent>
+            <CardContent className="p-4">
+                <OrdersStatusPieChart data={ordersByStatus} />
+                {isDeepSearching && (
+                    <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-muted-foreground animate-pulse">
+                        <Search className="h-3 w-3" />
+                        {language === 'ar' ? 'جاري البحث في الأرشيف...' : 'Searching database...'}
+                    </div>
+                )}
+            </CardContent>
         </Card>
       </div>
 

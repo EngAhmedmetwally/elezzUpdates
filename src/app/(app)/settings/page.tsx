@@ -36,7 +36,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OrderStatusSettings } from "./components/order-status-settings";
-import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search } from "lucide-react";
+import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search, Info } from "lucide-react";
 
 
 const receiptSettingsSchema = z.object({
@@ -90,7 +90,7 @@ export default function SettingsPage() {
   const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
 
   const [isProcessing, setIsProcessing] = React.useState(false);
-  const [diagnosticsResult, setDiagnosticsResult] = React.useState<{duplicates: string[], totalScanned: number} | null>(null);
+  const [diagnosticsResult, setDiagnosticsResult] = React.useState<{duplicates: string[], totalScanned: number, totalInLookup: number} | null>(null);
   
   const [deleteMonth, setDeleteMonth] = React.useState<number | undefined>();
   const [deleteYear, setDeleteYear] = React.useState<number | undefined>();
@@ -191,29 +191,46 @@ export default function SettingsPage() {
       if (!database || !isEmergencyAdmin) return;
       setIsProcessing(true);
       try {
+          // 1. جلب كافة الطلبات
           const snapshot = await get(ref(database, 'orders'));
+          const lookupSnapshot = await get(ref(database, 'order-lookup'));
+          
           if (!snapshot.exists()) {
               toast({ title: "No data to scan" });
+              setIsProcessing(false);
               return;
           }
+          
           const allOrders = snapshot.val();
-          const idCounts = new Map<string, number>();
+          const idCounts = new Map<string, string[]>();
           const duplicates: string[] = [];
           let count = 0;
 
           Object.keys(allOrders).forEach(key => {
               const order = allOrders[key];
+              // بعض الطلبات قد لا تحتوي على حقل id داخلي، نستخدم المفتاح في هذه الحالة
               const orderId = order.id || key;
-              idCounts.set(orderId, (idCounts.get(orderId) || 0) + 1);
+              
+              if (!idCounts.has(orderId)) {
+                  idCounts.set(orderId, []);
+              }
+              idCounts.get(orderId)?.push(key);
               count++;
           });
 
-          idCounts.forEach((occurences, id) => {
-              if (occurences > 1) duplicates.push(id);
+          idCounts.forEach((keys, id) => {
+              if (keys.length > 1) {
+                  duplicates.push(`${id} (${keys.length} مرات)`);
+              }
           });
 
-          setDiagnosticsResult({ duplicates, totalScanned: count });
-          toast({ title: language === 'ar' ? 'اكتمل الفحص' : 'Diagnostics Complete' });
+          setDiagnosticsResult({ 
+              duplicates, 
+              totalScanned: count,
+              totalInLookup: lookupSnapshot.exists() ? Object.keys(lookupSnapshot.val()).length : 0
+          });
+          
+          toast({ title: language === 'ar' ? 'اكتمل الفحص الشامل' : 'Deep Scan Complete' });
       } catch (e: any) {
           toast({ variant: 'destructive', title: "Error", description: e.message });
       } finally {
@@ -237,7 +254,7 @@ export default function SettingsPage() {
         });
 
         await update(ref(database), updates);
-        toast({ title: language === 'ar' ? 'تم إصلاح الفهرسة' : 'Indexing Fixed' });
+        toast({ title: language === 'ar' ? 'تم إعادة بناء الفهرس بنجاح' : 'Indexing Rebuilt Successfully' });
     } catch (e: any) {
         toast({ variant: 'destructive', title: "Error", description: e.message });
     } finally {
@@ -343,13 +360,18 @@ export default function SettingsPage() {
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <ShieldCheck className="h-5 w-5 text-blue-600" />
-                        {language === 'ar' ? 'أدوات تشخيص وإصلاح البيانات' : 'Data Diagnostics & Repair'}
+                        {language === 'ar' ? 'أدوات تشخيص وإصلاح البيانات المتقدمة' : 'Deep Data Diagnostics & Repair'}
                     </CardTitle>
                     <CardDescription>
-                        {language === 'ar' ? 'استخدم هذه الأدوات لحل مشاكل تكرار أرقام الطلبات أو اختفاء الطلبات من البحث.' : 'Use these tools to solve duplicate ID issues or missing orders in search.'}
+                        {language === 'ar' ? 'أدوات مخصصة لحل مشاكل التكرار واختفاء الطلبات عبر مسح كامل قاعدة البيانات.' : 'Tools to solve duplication and missing orders by scanning the entire database.'}
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-6">
+                <CardContent className="space-y-6 text-start">
+                    <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg flex gap-3 text-blue-800 text-sm mb-4">
+                        <Info className="h-5 w-5 shrink-0" />
+                        <p>{language === 'ar' ? 'ملاحظة: الفحص الشامل قد يستغرق بضع ثوانٍ حسب سرعة الإنترنت وحجم البيانات (3000+ طلب).' : 'Note: Deep scan may take a few seconds depending on internet speed and data size.'}</p>
+                    </div>
+
                     <div className="flex flex-wrap gap-4">
                         <Button 
                             variant="outline" 
@@ -358,7 +380,7 @@ export default function SettingsPage() {
                             disabled={isProcessing}
                         >
                             <Search className="h-4 w-4" />
-                            {language === 'ar' ? 'فحص التكرارات' : 'Scan for Duplicates'}
+                            {language === 'ar' ? 'بدء فحص شامل' : 'Start Deep Scan'}
                         </Button>
                         <Button 
                             variant="outline" 
@@ -367,22 +389,32 @@ export default function SettingsPage() {
                             disabled={isProcessing}
                         >
                             <Database className="h-4 w-4" />
-                            {language === 'ar' ? 'إصلاح فهرسة الطلبات' : 'Fix Order Indexing'}
+                            {language === 'ar' ? 'إعادة بناء الفهرس (Fix Indexing)' : 'Rebuild Order Index'}
                         </Button>
                     </div>
 
                     {diagnosticsResult && (
-                        <div className="rounded-lg border p-4 bg-muted/30 space-y-3">
-                            <div className="flex items-center gap-2 font-bold text-sm">
-                                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                {language === 'ar' ? `اكتمل الفحص: تم مسح ${diagnosticsResult.totalScanned} طلب.` : `Scan complete: ${diagnosticsResult.totalScanned} orders scanned.`}
+                        <div className="rounded-lg border p-4 bg-muted/30 space-y-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                <div className="p-3 bg-white rounded border text-center">
+                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'إجمالي الطلبات' : 'Total Orders'}</p>
+                                    <p className="text-xl font-bold">{diagnosticsResult.totalScanned}</p>
+                                </div>
+                                <div className="p-3 bg-white rounded border text-center">
+                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'أرقام البحث' : 'Lookup Keys'}</p>
+                                    <p className="text-xl font-bold">{diagnosticsResult.totalInLookup}</p>
+                                </div>
+                                <div className="p-3 bg-white rounded border text-center">
+                                    <p className="text-[10px] text-muted-foreground uppercase">{language === 'ar' ? 'التكرارات' : 'Duplicates'}</p>
+                                    <p className="text-xl font-bold text-red-600">{diagnosticsResult.duplicates.length}</p>
+                                </div>
                             </div>
                             
                             {diagnosticsResult.duplicates.length > 0 ? (
                                 <div className="space-y-2">
                                     <div className="flex items-center gap-2 text-destructive font-bold text-sm">
                                         <AlertCircle className="h-4 w-4" />
-                                        {language === 'ar' ? 'تم العثور على أرقام مكررة:' : 'Duplicates Found:'}
+                                        {language === 'ar' ? 'الأرقام المكررة المكتشفة:' : 'Detailed Duplicates Found:'}
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         {diagnosticsResult.duplicates.map(id => (
@@ -390,12 +422,13 @@ export default function SettingsPage() {
                                         ))}
                                     </div>
                                     <p className="text-xs text-muted-foreground mt-2 italic">
-                                        {language === 'ar' ? '* للتخلص من التكرار، يجب البحث عن هذه الأرقام في شاشة الطلبات وحذف المدخلات الخاطئة يدوياً.' : '* To fix, search for these IDs in the orders screen and manually delete incorrect entries.'}
+                                        {language === 'ar' ? '* لحل التكرار: ابحث عن الرقم المكرر في شاشة الطلبات واحذف السجل الإضافي الخاطئ.' : '* To solve: Search for the duplicate ID in the orders screen and delete the incorrect extra entry.'}
                                     </p>
                                 </div>
                             ) : (
-                                <div className="text-green-600 text-sm font-medium">
-                                    {language === 'ar' ? 'لم يتم العثور على أرقام مكررة حالياً.' : 'No duplicate IDs found.'}
+                                <div className="flex items-center gap-2 text-green-600 text-sm font-medium bg-green-50 p-2 rounded">
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    {language === 'ar' ? 'لا توجد أرقام مكررة في كامل قاعدة البيانات.' : 'No duplicate IDs found in the entire database.'}
                                 </div>
                             )}
                         </div>
