@@ -20,7 +20,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
 import { useLanguage } from "@/components/language-provider";
 import type { Order, OrderStatus, OrderItem } from "@/lib/types";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -37,10 +36,6 @@ interface DataTableProps<TData extends Order, TValue> {
   data: TData[];
   onUpdate: () => void;
   statuses: OrderStatus[];
-  searchTerm: string;
-  onSearchChange: (value: string) => void;
-  statusFilter: string;
-  onStatusChange: (value: string) => void;
 }
 
 export function OrdersClient<TData extends Order, TValue>({
@@ -48,10 +43,6 @@ export function OrdersClient<TData extends Order, TValue>({
   data,
   onUpdate,
   statuses,
-  searchTerm,
-  onSearchChange,
-  statusFilter,
-  onStatusChange
 }: DataTableProps<TData, TValue>) {
   const router = useRouter();
   const [sorting, setSorting] = React.useState<SortingState>([]);
@@ -60,7 +51,7 @@ export function OrdersClient<TData extends Order, TValue>({
   const { language } = useLanguage();
   const isMobile = useIsMobile();
 
-  // Long Press Detection Logic with movement tracking to fix scroll
+  // Long Press Detection Logic
   const timerRef = React.useRef<NodeJS.Timeout | null>(null);
   const isLongPress = React.useRef(false);
   const startPos = React.useRef({ x: 0, y: 0 });
@@ -83,8 +74,6 @@ export function OrdersClient<TData extends Order, TValue>({
   const onTouchMove = (e: React.PointerEvent) => {
     const moveX = Math.abs(e.clientX - startPos.current.x);
     const moveY = Math.abs(e.clientY - startPos.current.y);
-    
-    // If moved more than 10px, it's a scroll attempt
     if (moveX > 10 || moveY > 10) {
       hasMoved.current = true;
       if (timerRef.current) {
@@ -124,21 +113,9 @@ export function OrdersClient<TData extends Order, TValue>({
     router.push(url);
   };
 
-  const filters = (
-    <div className="flex flex-wrap items-center gap-4 py-4">
-        <Input
-          placeholder={language === 'ar' ? 'بحث (رقم طلب, عميل, هاتف, فيسبوك)...' : 'Search (ID, customer, phone, facebook)...'}
-          value={searchTerm}
-          onChange={(event) => onSearchChange(event.target.value)}
-          className="w-full md:max-w-md"
-        />
-      </div>
-  );
-
   if (isMobile) {
     return (
-      <div>
-        {filters}
+      <div className="pt-2">
         <div className="space-y-4">
           {table.getRowModel().rows?.length ? (
             table.getRowModel().rows.map((row) => {
@@ -224,9 +201,8 @@ export function OrdersClient<TData extends Order, TValue>({
   }
 
   return (
-    <div>
-      {filters}
-      <div className="rounded-md border">
+    <div className="pt-2">
+      <div className="rounded-md border bg-card">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

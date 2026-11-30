@@ -4,7 +4,7 @@
 import * as React from "react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { PlusCircle, Upload, Download, MoreHorizontal, MapPin, Search, AlertCircle, RefreshCw } from "lucide-react";
+import { PlusCircle, Upload, MoreHorizontal, MapPin, Search, AlertCircle, RefreshCw, Database } from "lucide-react";
 import { OrdersClient } from "./components/client";
 import { getOrderColumns } from "./components/columns";
 import {
@@ -37,6 +37,7 @@ import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collect
 import { subDays } from "date-fns";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 
 
 export default function OrdersPage() {
@@ -85,7 +86,6 @@ export default function OrdersPage() {
   
   const combinedOrders = React.useMemo(() => {
     const map = new Map<string, Order>();
-    // We use a temporary map to merge unique entries based on their DATABASE KEY (path or ID)
     recentOrders?.forEach(o => map.set(o.path || o.id, o));
     extraFoundOrders.forEach(o => map.set(o.path || o.id, o));
     return Array.from(map.values());
@@ -95,7 +95,6 @@ export default function OrdersPage() {
     let result = [...combinedOrders];
     const isSpecificIdSearch = searchTerm && /^\d+$/.test(searchTerm);
 
-    // If searching for a specific ID, we ignore date and branch filters to show the result immediately
     if (isSpecificIdSearch) {
         const lowerSearch = searchTerm.toLowerCase();
         return result.filter(order => 
@@ -103,7 +102,6 @@ export default function OrdersPage() {
         ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
 
-    // 1. Governorate & Personnel Visibility
     if (user) {
         if (!isAdmin && user.governorateId && user.governorateId !== 'all') {
             result = result.filter(order => (order.governorateId || "alex") === user.governorateId);
@@ -126,7 +124,6 @@ export default function OrdersPage() {
         }
     }
 
-    // 2. Date Filter
     if (fromDate && toDate && !searchTerm) {
         const from = fromDate.getTime();
         const to = new Date(toDate).setHours(23, 59, 59, 999);
@@ -137,7 +134,6 @@ export default function OrdersPage() {
         });
     }
 
-    // 3. Search (Local)
     if (searchTerm) {
         const lowerSearch = searchTerm.toLowerCase();
         result = result.filter(order => 
@@ -148,7 +144,6 @@ export default function OrdersPage() {
         );
     }
 
-    // 4. Status Filter
     if (statusFilter !== "all") {
         result = result.filter(order => order.status === statusFilter);
     }
@@ -156,7 +151,6 @@ export default function OrdersPage() {
     return result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [combinedOrders, user, fromDate, toDate, searchTerm, statusFilter, govFilter, isAdmin, hasMultiGovAccess]);
 
-  // Deep Archive Search Logic
   React.useEffect(() => {
       const handleDeepSearch = async () => {
           if (!database || !searchTerm || searchTerm.length < 3) {
@@ -165,13 +159,11 @@ export default function OrdersPage() {
           }
           
           if (/^\d+$/.test(searchTerm)) {
-              // Check if we already have it locally
               const alreadyFound = combinedOrders.filter(o => o.id === searchTerm);
               
               setIsDeepSearching(true);
               setSearchNotFound(false);
               try {
-                  // NEW: Use RTDB Query with Index for ALL duplicates
                   const idQuery = query(ref(database, 'orders'), orderByChild('id'), equalTo(searchTerm));
                   const snapshot = await get(idQuery);
 
@@ -189,7 +181,6 @@ export default function OrdersPage() {
                           return [...prev, ...newOnes];
                       });
                   } else {
-                      // Fallback for older lookup system
                       const lookupSnap = await get(ref(database, `order-lookup/${searchTerm}`));
                       if (lookupSnap.exists()) {
                           const path = lookupSnap.val();
@@ -236,7 +227,7 @@ export default function OrdersPage() {
   }, [filteredOrders, searchTerm]);
 
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader 
         title={
           <div className="flex flex-col">
@@ -278,8 +269,55 @@ export default function OrdersPage() {
 
         <input type="file" id="import-orders" className="hidden" accept=".xlsx, .xls, .csv" onChange={() => {}} />
       </PageHeader>
+
+      {/* --- قسم البحث الموحد الجديد --- */}
+      <Card className="border-orange-200 bg-orange-50/30 shadow-sm overflow-hidden">
+        <CardContent className="p-4">
+            <div className="flex flex-col md:flex-row gap-4 items-center">
+                <div className="flex-1 w-full relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-orange-400 z-10" />
+                    <Input 
+                        placeholder={language === 'ar' ? 'ابحث عن أي رقم طلب (حتى لو قديم أو مكرر)...' : 'Search for any Order ID (Archived or Duplicated)...'}
+                        className="h-12 pl-10 text-lg border-orange-200 focus-visible:ring-orange-500 bg-white"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                    />
+                    {isDeepSearching && (
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                             <RefreshCw className="h-4 w-4 text-orange-600 animate-spin" />
+                             <span className="text-[10px] font-bold text-orange-600 animate-pulse">{language === 'ar' ? 'بحث عميق...' : 'Deep Search...'}</span>
+                        </div>
+                    )}
+                </div>
+                <div className="flex gap-2 shrink-0 w-full md:w-auto">
+                     <Button variant="ghost" onClick={() => { setSearchTerm(""); setExtraFoundOrders([]); }} className="text-muted-foreground">
+                        <RefreshCw className="h-4 w-4 me-2" />
+                        {language === 'ar' ? 'مسح البحث' : 'Clear'}
+                    </Button>
+                </div>
+            </div>
+            
+            {duplicatesCount > 1 && (
+                <div className="mt-3 p-3 bg-red-100 border border-red-200 text-red-800 rounded-lg flex items-center gap-3 animate-bounce">
+                    <AlertCircle className="h-5 w-5 shrink-0" />
+                    <span className="font-bold text-sm">
+                        {language === 'ar' 
+                            ? `تنبيه: تم العثور على ${duplicatesCount} سجلات مكررة تحمل الرقم "${searchTerm}" في قاعدة البيانات!` 
+                            : `Warning: Found ${duplicatesCount} duplicated records for ID "${searchTerm}" in database!`}
+                    </span>
+                </div>
+            )}
+            
+            {searchNotFound && searchTerm && !isDeepSearching && (
+                <div className="mt-3 p-2 bg-muted text-muted-foreground text-xs text-center rounded">
+                    {language === 'ar' ? 'لم يتم العثور على هذا الرقم نهائياً.' : 'Order ID not found anywhere.'}
+                </div>
+            )}
+        </CardContent>
+      </Card>
+      {/* --------------------------- */}
       
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
         <div className="lg:col-span-3 space-y-4">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex-1">
@@ -325,51 +363,18 @@ export default function OrdersPage() {
                   ))}
                 </SelectContent>
               </Select>
-              
-              {searchTerm && (
-                  <Button variant="ghost" size="sm" onClick={() => { setSearchTerm(""); setExtraFoundOrders([]); }} className="text-muted-foreground">
-                      <RefreshCw className="h-3 w-3 me-1" />
-                      {language === 'ar' ? 'مسح البحث' : 'Clear'}
-                  </Button>
-              )}
           </div>
-          
-          {duplicatesCount > 1 && (
-            <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg flex items-center gap-2 text-sm">
-                <AlertCircle className="h-4 w-4" />
-                <span>
-                    {language === 'ar' 
-                        ? `تنبيه: تم العثور على ${duplicatesCount} سجلات تحمل نفس الرقم "${searchTerm}". يرجى مراجعة البيانات.` 
-                        : `Warning: Found ${duplicatesCount} entries with ID "${searchTerm}". Please review.`}
-                </span>
-            </div>
-          )}
         </div>
         <Card className="lg:col-span-1">
             <CardHeader className="p-4"><CardTitle className="text-sm font-medium">{language === 'ar' ? 'ملخص الحالات' : 'Status Summary'}</CardTitle></CardHeader>
             <CardContent className="p-4">
                 <OrdersStatusPieChart data={ordersByStatus} />
-                <div className="mt-4 space-y-2">
-                    {isDeepSearching && (
-                        <div className="flex items-center justify-center gap-2 text-[10px] text-primary animate-pulse font-bold">
-                            <Search className="h-3 w-3" />
-                            {language === 'ar' ? 'جاري البحث في قاعدة البيانات...' : 'Searching database...'}
-                        </div>
-                    )}
-                    {searchNotFound && searchTerm && (
-                        <div className="flex items-center justify-center gap-2 text-[10px] text-destructive font-bold">
-                            <AlertCircle className="h-3 w-3" />
-                            {language === 'ar' ? 'رقم الطلب غير موجود نهائياً' : 'Order ID not found in database'}
-                        </div>
-                    )}
-                </div>
             </CardContent>
         </Card>
       </div>
 
       {isLoading ? (
         <div className="space-y-4">
-            <div className="flex items-center py-4"><Skeleton className="h-10 w-full max-w-sm" /></div>
             <div className="rounded-md border p-4"><div className="space-y-3"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div></div>
         </div>
       ) : (
@@ -378,10 +383,6 @@ export default function OrdersPage() {
             data={displayedOrders} 
             columns={columns} 
             statuses={uniqueOrderStatuses} 
-            searchTerm={searchTerm}
-            onSearchChange={setSearchTerm}
-            statusFilter={statusFilter}
-            onStatusChange={setStatusFilter}
             onUpdate={() => {}} 
           />
           {hasMoreOrders && (
