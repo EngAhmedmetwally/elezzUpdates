@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { PlusCircle, Trash2, ChevronDown, Megaphone } from "lucide-react";
+import { PlusCircle, Trash2, ChevronDown, Megaphone, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/components/language-provider";
 import type { Customer, Product, OrderItem, ShippingZone, AppSettings, Order, OrderEditHistoryItem, Governorate, AdType } from "@/lib/types";
@@ -253,6 +253,15 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                     return;
                 }
                 orderId = data.id;
+
+                // PREVENTION: Check if ID already exists before creating
+                const existingCheck = await get(ref(database, `order-lookup/${orderId}`));
+                if (existingCheck.exists()) {
+                    form.setError("id", { message: language === 'ar' ? "رقم الطلب موجود بالفعل ومكرر!" : "Order ID already exists (Duplicate)!" });
+                    toast({ variant: 'destructive', title: language === 'ar' ? 'خطأ في الترقيم' : 'ID Conflict', description: language === 'ar' ? 'هذا الرقم مستخدم مسبقاً، يرجى اختيار رقم آخر.' : 'This ID is already used, please choose another.' });
+                    setIsSubmitting(false);
+                    return;
+                }
             }
             
             const now = new Date();
@@ -679,7 +688,9 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
 
             <div className="flex justify-end gap-2">
             <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "جاري الحفظ..." : isEditMode ? "حفظ التغييرات" : "إنشاء الطلب"}
+                {isSubmitting ? (
+                    <><Loader2 className="me-2 h-4 w-4 animate-spin" /> {language === 'ar' ? 'جاري الحفظ...' : 'Saving...'}</>
+                ) : isEditMode ? (language === 'ar' ? 'حفظ التغييرات' : 'Save Changes') : (language === 'ar' ? 'إنشاء الطلب' : 'Create Order')}
             </Button>
             </div>
         </form>

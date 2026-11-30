@@ -13,8 +13,8 @@ import * as React from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useDatabase, useUser } from "@/firebase";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import { ref, set, get, update } from "firebase/database";
-import type { ReceiptSettings, User, AppSettings } from "@/lib/types";
+import { ref, set, get, update, remove } from "firebase/database";
+import type { ReceiptSettings, User, AppSettings, Order } from "@/lib/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { OrderStatusSettings } from "./components/order-status-settings";
+import { AlertCircle, CheckCircle2, ShieldCheck, Database, Search } from "lucide-react";
 
 
 const receiptSettingsSchema = z.object({
@@ -89,6 +90,7 @@ export default function SettingsPage() {
   const { data: usersData, isLoading: isLoadingUsers } = useRealtimeCachedCollection<User>('users');
 
   const [isProcessing, setIsProcessing] = React.useState(false);
+  const [diagnosticsResult, setDiagnosticsResult] = React.useState<{duplicates: string[], totalScanned: number} | null>(null);
   
   const [deleteMonth, setDeleteMonth] = React.useState<number | undefined>();
   const [deleteYear, setDeleteYear] = React.useState<number | undefined>();
@@ -185,6 +187,64 @@ export default function SettingsPage() {
     }
   }
 
+  const handleRunDiagnostics = async () => {
+      if (!database || !isEmergencyAdmin) return;
+      setIsProcessing(true);
+      try {
+          const snapshot = await get(ref(database, 'orders'));
+          if (!snapshot.exists()) {
+              toast({ title: "No data to scan" });
+              return;
+          }
+          const allOrders = snapshot.val();
+          const idCounts = new Map<string, number>();
+          const duplicates: string[] = [];
+          let count = 0;
+
+          Object.keys(allOrders).forEach(key => {
+              const order = allOrders[key];
+              const orderId = order.id || key;
+              idCounts.set(orderId, (idCounts.get(orderId) || 0) + 1);
+              count++;
+          });
+
+          idCounts.forEach((occurences, id) => {
+              if (occurences > 1) duplicates.push(id);
+          });
+
+          setDiagnosticsResult({ duplicates, totalScanned: count });
+          toast({ title: language === 'ar' ? 'اكتمل الفحص' : 'Diagnostics Complete' });
+      } catch (e: any) {
+          toast({ variant: 'destructive', title: "Error", description: e.message });
+      } finally {
+          setIsProcessing(false);
+      }
+  };
+
+  const handleFixIndexing = async () => {
+    if (!database || !isEmergencyAdmin) return;
+    setIsProcessing(true);
+    try {
+        const snapshot = await get(ref(database, 'orders'));
+        if (!snapshot.exists()) return;
+        const allOrders = snapshot.val();
+        const updates: { [key: string]: string } = {};
+
+        Object.keys(allOrders).forEach(key => {
+            const order = allOrders[key];
+            const orderId = order.id || key;
+            updates[`order-lookup/${orderId}`] = `orders/${key}`;
+        });
+
+        await update(ref(database), updates);
+        toast({ title: language === 'ar' ? 'تم إصلاح الفهرسة' : 'Indexing Fixed' });
+    } catch (e: any) {
+        toast({ variant: 'destructive', title: "Error", description: e.message });
+    } finally {
+        setIsProcessing(false);
+    }
+  };
+
   const handleAdvancedDelete = async () => {
     if (!isEmergencyAdmin || deletePassword !== 'omarmeto' || !deleteYear || !deleteMonth || !database) {
       toast({ variant: "destructive", title: "Error" });
@@ -204,22 +264,15 @@ export default function SettingsPage() {
       let count = 0;
       const allOrdersData = snapshot.val();
 
-      for (const year in allOrdersData) {
-        for (const month in allOrdersData[year]) {
-          for (const day in allOrdersData[year][month]) {
-            for (const orderId in allOrdersData[year][month][day]) {
-              const orderData = allOrdersData[year][month][day][orderId];
-              if (orderData && orderData.createdAt) {
-                if (new Date(orderData.createdAt) < deleteBeforeDate) {
-                  updates[`orders/${year}/${month}/${day}/${orderId}`] = null;
-                  if (orderData.customerPhone1) updates[`customer-orders/${orderData.customerPhone1}/${orderId}`] = null;
-                  count++;
-                }
-              }
-            }
+      Object.keys(allOrdersData).forEach(key => {
+          const order = allOrdersData[key];
+          if (order && order.createdAt && new Date(order.createdAt) < deleteBeforeDate) {
+              updates[`orders/${key}`] = null;
+              updates[`order-lookup/${order.id}`] = null;
+              if (order.customerPhone1) updates[`customer-orders/${order.customerPhone1}/${order.id}`] = null;
+              count++;
           }
-        }
-      }
+      });
 
       if (count > 0) {
         await update(ref(database), updates);
@@ -244,7 +297,7 @@ export default function SettingsPage() {
         <TabsList className={cn("grid w-full", isEmergencyAdmin ? "grid-cols-3" : canManageStatuses ? "grid-cols-2" : "grid-cols-1")}>
           <TabsTrigger value="general">{language === 'ar' ? 'العامة' : 'General'}</TabsTrigger>
           {canManageStatuses && <TabsTrigger value="statuses">{language === 'ar' ? 'الحالات' : 'Statuses'}</TabsTrigger>}
-          {isEmergencyAdmin && <TabsTrigger value="database">{language === 'ar' ? 'القاعدة' : 'Database'}</TabsTrigger>}
+          {isEmergencyAdmin && <TabsTrigger value="database">{language === 'ar' ? 'أدوات الإصلاح' : 'Repair Tools'}</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="general" className="space-y-8 mt-6">
@@ -285,7 +338,71 @@ export default function SettingsPage() {
 
         <TabsContent value="statuses" className="mt-6"><OrderStatusSettings /></TabsContent>
 
-        <TabsContent value="database" className="mt-6">
+        <TabsContent value="database" className="mt-6 space-y-6">
+            <Card className="border-blue-500 shadow-md">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <ShieldCheck className="h-5 w-5 text-blue-600" />
+                        {language === 'ar' ? 'أدوات تشخيص وإصلاح البيانات' : 'Data Diagnostics & Repair'}
+                    </CardTitle>
+                    <CardDescription>
+                        {language === 'ar' ? 'استخدم هذه الأدوات لحل مشاكل تكرار أرقام الطلبات أو اختفاء الطلبات من البحث.' : 'Use these tools to solve duplicate ID issues or missing orders in search.'}
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                    <div className="flex flex-wrap gap-4">
+                        <Button 
+                            variant="outline" 
+                            className="gap-2 border-blue-200" 
+                            onClick={handleRunDiagnostics} 
+                            disabled={isProcessing}
+                        >
+                            <Search className="h-4 w-4" />
+                            {language === 'ar' ? 'فحص التكرارات' : 'Scan for Duplicates'}
+                        </Button>
+                        <Button 
+                            variant="outline" 
+                            className="gap-2 border-orange-200" 
+                            onClick={handleFixIndexing} 
+                            disabled={isProcessing}
+                        >
+                            <Database className="h-4 w-4" />
+                            {language === 'ar' ? 'إصلاح فهرسة الطلبات' : 'Fix Order Indexing'}
+                        </Button>
+                    </div>
+
+                    {diagnosticsResult && (
+                        <div className="rounded-lg border p-4 bg-muted/30 space-y-3">
+                            <div className="flex items-center gap-2 font-bold text-sm">
+                                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                                {language === 'ar' ? `اكتمل الفحص: تم مسح ${diagnosticsResult.totalScanned} طلب.` : `Scan complete: ${diagnosticsResult.totalScanned} orders scanned.`}
+                            </div>
+                            
+                            {diagnosticsResult.duplicates.length > 0 ? (
+                                <div className="space-y-2">
+                                    <div className="flex items-center gap-2 text-destructive font-bold text-sm">
+                                        <AlertCircle className="h-4 w-4" />
+                                        {language === 'ar' ? 'تم العثور على أرقام مكررة:' : 'Duplicates Found:'}
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {diagnosticsResult.duplicates.map(id => (
+                                            <code key={id} className="bg-red-100 text-red-700 px-2 py-1 rounded text-xs font-mono">{id}</code>
+                                        ))}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground mt-2 italic">
+                                        {language === 'ar' ? '* للتخلص من التكرار، يجب البحث عن هذه الأرقام في شاشة الطلبات وحذف المدخلات الخاطئة يدوياً.' : '* To fix, search for these IDs in the orders screen and manually delete incorrect entries.'}
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="text-green-600 text-sm font-medium">
+                                    {language === 'ar' ? 'لم يتم العثور على أرقام مكررة حالياً.' : 'No duplicate IDs found.'}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+
             <Card className="border-orange-500">
                 <CardHeader><CardTitle className="text-orange-600">Advanced Data Deletion</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
@@ -310,4 +427,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-
