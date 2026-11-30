@@ -31,6 +31,7 @@ import type { User, AppSettings, Permissions, Governorate } from "@/lib/types";
 import { useDatabase, useDoc, useMemoFirebase } from "@/firebase";
 import { ref, set, push, update } from "firebase/database";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
+import { AlertCircle, ShieldInfo } from "lucide-react";
 
 
 const permissionsSchema = z.object({
@@ -198,6 +199,10 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
   const appSettingsRef = useMemoFirebase(() => database ? ref(database, 'app-settings/main') : null, [database]);
   const { data: appSettings } = useDoc<AppSettings>(appSettingsRef);
 
+  const maxUsers = appSettings?.maxUsers || 10;
+  const currentCount = allUsers?.length || 0;
+  const remaining = maxUsers - currentCount;
+
   const form = useForm<UserFormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -255,8 +260,6 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
 
     // Plan Limit Check
     if (!isEditMode) {
-        const maxUsers = appSettings?.maxUsers || 10;
-        const currentCount = allUsers?.length || 0;
         if (currentCount >= maxUsers) {
             toast({ 
                 variant: "destructive", 
@@ -335,12 +338,24 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        
+        {!isEditMode && (
+             <div className={cn("p-3 rounded-lg border flex items-center gap-3 text-sm", remaining > 0 ? "bg-blue-50 border-blue-100 text-blue-800" : "bg-red-50 border-red-100 text-red-800")}>
+                {remaining > 0 ? <ShieldInfo className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
+                <p>
+                    {language === 'ar' 
+                        ? `حالة الخطة: متبقي لك ${remaining} أماكن من أصل ${maxUsers} مسموح بها.` 
+                        : `Plan Status: You have ${remaining} slots left out of ${maxUsers} allowed.`}
+                </p>
+             </div>
+        )}
+
         <FormField
           control={form.control}
           name="fullName"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{language === 'ar' ? 'الاسم الكامل' : 'Full Name'}</FormLabel>
+              <FormLabel>{language === 'ar' ? 'الاسم الكامل للموظف/المندوب' : 'Full Name'}</FormLabel>
               <FormControl><Input {...field} value={field.value ?? ''} /></FormControl>
               <FormMessage />
             </FormItem>
@@ -353,7 +368,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                 name="username"
                 render={({ field }) => (
                     <FormItem>
-                    <FormLabel>{language === 'ar' ? 'اسم المستخدم' : 'Username'}</FormLabel>
+                    <FormLabel>{language === 'ar' ? 'اسم دخول النظام' : 'Username'}</FormLabel>
                     <FormControl><Input {...field} value={field.value ?? ''} /></FormControl>
                     <FormMessage />
                     </FormItem>
@@ -365,7 +380,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                 render={({ field }) => (
                     <FormItem>
                     <FormLabel>{language === 'ar' ? 'كلمة المرور' : 'Password'}</FormLabel>
-                    <FormControl><Input type="password" placeholder={isEditMode ? "********" : ""} {...field} value={field.value ?? ''} /></FormControl>
+                    <FormControl><Input type="password" placeholder={isEditMode ? "اتركه فارغاً للإبقاء على الحالية" : ""} {...field} value={field.value ?? ''} /></FormControl>
                     <FormMessage />
                     </FormItem>
                 )}
@@ -377,7 +392,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
           name="role"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{language === 'ar' ? 'الدور' : 'Role'}</FormLabel>
+              <FormLabel>{language === 'ar' ? 'نوع الحساب (الدور)' : 'Role'}</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -398,7 +413,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
           name="governorateId"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{language === 'ar' ? 'المحافظة التابع لها' : 'Assigned Governorate'}</FormLabel>
+              <FormLabel>{language === 'ar' ? 'المحافظة / الفرع' : 'Assigned Governorate'}</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
                   <SelectTrigger><SelectValue /></SelectTrigger>
@@ -413,20 +428,28 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
           )}
         />
 
-        {role === 'Courier' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField
-              control={form.control}
-              name="phone1"
-              render={({ field }) => (
+                control={form.control}
+                name="phone1"
+                render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{language === 'ar' ? 'الهاتف 1' : 'Phone 1'}</FormLabel>
-                  <FormControl><Input {...field} value={field.value ?? ''}/></FormControl>
+                    <FormLabel>{language === 'ar' ? 'رقم الهاتف 1' : 'Phone 1'}</FormLabel>
+                    <FormControl><Input {...field} value={field.value ?? ''}/></FormControl>
                 </FormItem>
-              )}
+                )}
             />
-          </div>
-        )}
+             <FormField
+                control={form.control}
+                name="phone2"
+                render={({ field }) => (
+                <FormItem>
+                    <FormLabel>{language === 'ar' ? 'رقم الهاتف 2' : 'Phone 2'}</FormLabel>
+                    <FormControl><Input {...field} value={field.value ?? ''}/></FormControl>
+                </FormItem>
+                )}
+            />
+        </div>
         
         {role !== 'Courier' && (
         <>
@@ -435,11 +458,11 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
             name="orderVisibility"
             render={({ field }) => (
                 <FormItem className="space-y-3">
-                <FormLabel>{language === 'ar' ? 'عرض الطلبات' : 'Visibility'}</FormLabel>
+                <FormLabel>{language === 'ar' ? 'صلاحية رؤية الطلبات' : 'Visibility'}</FormLabel>
                 <FormControl>
                     <RadioGroup onValueChange={field.onChange} value={field.value} className="flex gap-4">
-                        <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="own" /></FormControl><FormLabel>الخاصة فقط</FormLabel></FormItem>
-                        <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="all" /></FormControl><FormLabel>الكل</FormLabel></FormItem>
+                        <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="own" /></FormControl><FormLabel>{language === 'ar' ? 'طلباته فقط' : 'Own Only'}</FormLabel></FormItem>
+                        <FormItem className="flex items-center space-x-2 space-y-0"><FormControl><RadioGroupItem value="all" /></FormControl><FormLabel>{language === 'ar' ? 'رؤية الكل' : 'All Orders'}</FormLabel></FormItem>
                     </RadioGroup>
                 </FormControl>
                 </FormItem>
@@ -447,13 +470,13 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
             />
             
             <Accordion type="single" collapsible className="w-full">
-            <AccordionItem value="permissions">
-                <AccordionTrigger>{language === 'ar' ? 'الصلاحيات' : 'Permissions'}</AccordionTrigger>
-                <AccordionContent>
+            <AccordionItem value="permissions" className="border-none">
+                <AccordionTrigger className="bg-muted px-4 rounded-lg hover:no-underline">{language === 'ar' ? 'تخصيص الصلاحيات المتقدمة' : 'Advanced Permissions'}</AccordionTrigger>
+                <AccordionContent className="pt-4">
                     <div className="space-y-4">
                         {screensConfig.map((screen) => (
                             <div key={screen.id} className="rounded-md border p-4">
-                                <h4 className="font-medium mb-4">{language === 'ar' ? screen.arName : screen.name}</h4>
+                                <h4 className="font-bold mb-4 border-b pb-2">{language === 'ar' ? screen.arName : screen.name}</h4>
                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-4">
                                     {(screen.perms as readonly Perm[]).map(perm => (
                                             <FormField
@@ -463,7 +486,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                                                 render={({ field }) => (
                                                     <FormItem className="flex flex-row items-center space-x-2 space-y-0 rtl:space-x-reverse">
                                                         <FormControl><Checkbox checked={!!field.value} onCheckedChange={field.onChange}/></FormControl>
-                                                        <FormLabel className="font-normal">{language === 'ar' ? permLabels[perm].ar : permLabels[perm].en}</FormLabel>
+                                                        <FormLabel className="font-normal cursor-pointer">{language === 'ar' ? permLabels[perm].ar : permLabels[perm].en}</FormLabel>
                                                     </FormItem>
                                                 )}
                                             />
@@ -474,7 +497,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                         ))}
                         
                         <div className="rounded-md border p-4">
-                            <h4 className="font-medium mb-4">{language === 'ar' ? 'تقارير' : 'Reports'}</h4>
+                            <h4 className="font-bold mb-4 border-b pb-2">{language === 'ar' ? 'تقارير' : 'Reports'}</h4>
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-y-4">
                                 {reportScreensConfig.map(report => (
                                     <FormField
@@ -484,7 +507,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
                                         render={({ field }) => (
                                             <FormItem className="flex flex-row items-center space-x-2 space-y-0 rtl:space-x-reverse">
                                                 <FormControl><Checkbox checked={!!field.value} onCheckedChange={field.onChange}/></FormControl>
-                                                <FormLabel className="font-normal">{language === 'ar' ? report.arName : report.name}</FormLabel>
+                                                <FormLabel className="font-normal cursor-pointer">{language === 'ar' ? report.arName : report.name}</FormLabel>
                                             </FormItem>
                                         )}
                                     />
@@ -498,9 +521,9 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
         </>
         )}
 
-        <div className="flex justify-end">
-          <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "..." : (isEditMode ? "حفظ" : "إضافة")}
+        <div className="flex justify-end gap-3 pt-4">
+          <Button type="submit" disabled={isSubmitting} className="min-w-[120px]">
+              {isSubmitting ? "..." : (isEditMode ? (language === 'ar' ? 'حفظ التعديلات' : "Save") : (language === 'ar' ? 'إضافة الحساب' : "Add User"))}
           </Button>
         </div>
       </form>
