@@ -31,7 +31,7 @@ import type { User, AppSettings, Permissions, Governorate } from "@/lib/types";
 import { useDatabase, useDoc, useMemoFirebase } from "@/firebase";
 import { ref, set, push, update } from "firebase/database";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
-import { AlertCircle, ShieldInfo, Truck } from "lucide-react";
+import { AlertCircle, ShieldCheck, Truck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 
@@ -355,7 +355,7 @@ export function AddUserForm({ onSuccess, userToEdit }: AddUserFormProps) {
              </div>
         ) : !isEditMode && (
              <div className={cn("p-3 rounded-lg border flex items-center gap-3 text-sm", remaining > 0 ? "bg-blue-50 border-blue-100 text-blue-800" : "bg-red-50 border-red-100 text-red-800")}>
-                {remaining > 0 ? <ShieldInfo className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
+                {remaining > 0 ? <ShieldCheck className="h-5 w-5" /> : <AlertCircle className="h-5 w-5" />}
                 <p>
                     {language === 'ar' 
                         ? `حالة الخطة: متبقي لك ${remaining} أماكن للمستخدمين (وسطاء/مديرين).` 
