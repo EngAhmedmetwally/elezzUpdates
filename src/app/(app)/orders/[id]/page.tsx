@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { StatusBadge } from "@/components/status-badge";
-import { Printer, Search, Edit, History, Share2, Loader2, MessageSquare, Phone, Facebook, MapPin, Truck, Megaphone } from "lucide-react";
+import { Printer, Search, Edit, History, Share2, Loader2, MessageSquare, Phone, Facebook, MapPin, Truck, Megaphone, ShieldAlert } from "lucide-react";
 import { useLanguage } from "@/components/language-provider";
 import type { Order, OrderStatus, StatusHistoryItem, User, ReceiptSettings, OrderStatusConfig, OrderItem, Governorate } from "@/lib/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -103,6 +103,16 @@ export default function OrderDetailsPage() {
   const couriers = React.useMemo(() => users?.filter(u => u.role === 'Courier' && u.status === 'نشط') || [], [users]);
   const canEditStatus = React.useMemo(() => (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin', [authUser]);
 
+  // Authorization Check
+  const isAuthorized = React.useMemo(() => {
+      if (!order || !authUser) return true;
+      const isSuperAdmin = authUser.email === 'emergency.admin@elezz.com';
+      if (isSuperAdmin || authUser.role === 'Admin' || authUser.governorateId === 'all') return true;
+      
+      const orderGovId = order.governorateId || "alex";
+      return orderGovId === authUser.governorateId;
+  }, [order, authUser]);
+
   const currentBranchName = React.useMemo(() => {
     if (!order) return "";
     const govId = order.governorateId || "alex";
@@ -160,6 +170,21 @@ export default function OrderDetailsPage() {
         <Button onClick={() => router.push('/orders')}>{language === 'ar' ? 'العودة لقائمة الطلبات' : 'Back to Orders'}</Button>
     </div>
   );
+
+  if (!isAuthorized) {
+    return (
+        <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
+            <ShieldAlert className="h-16 w-16 text-destructive" />
+            <h2 className="text-2xl font-bold">{language === 'ar' ? 'غير مصرح لك' : 'Unauthorized'}</h2>
+            <p className="text-muted-foreground text-center">
+                {language === 'ar' 
+                    ? 'هذا الطلب يتبع فرعاً آخر ولا تملك صلاحية الوصول إليه.' 
+                    : 'This order belongs to another branch and you do not have permission to view it.'}
+            </p>
+            <Button onClick={() => router.push('/orders')}>{language === 'ar' ? 'العودة لقائمة طلباتك' : 'Back to your orders'}</Button>
+        </div>
+    );
+  }
 
   const handleStatusUpdate = async (newStatus: OrderStatus, noteText: string, courierId?: string) => {
     if (!order || !database || !authUser) return;

@@ -19,7 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Printer, Share2, Loader2, MessageSquare, History, Edit, Truck, Phone, Facebook, MapPin, Megaphone } from "lucide-react";
+import { Printer, Share2, Loader2, MessageSquare, History, Edit, Truck, Phone, Facebook, MapPin, Megaphone, ShieldAlert } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrderEditHistory } from "./order-edit-history";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -95,12 +95,22 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
   const canEditStatus = (authUser?.permissions?.orders?.editStatus) || authUser?.role === 'Admin';
   const receiptSettings = receiptSettingsCollection?.[0] || null;
 
+  // Authorization Check
+  const isAuthorized = React.useMemo(() => {
+      if (!order || !authUser) return true;
+      const isSuperAdmin = authUser.email === 'emergency.admin@elezz.com';
+      if (isSuperAdmin || authUser.role === 'Admin' || authUser.governorateId === 'all') return true;
+      
+      const orderGovId = order.governorateId || "alex";
+      return orderGovId === authUser.governorateId;
+  }, [order, authUser]);
+
   const currentBranchName = React.useMemo(() => {
     if (!authUser || !order) return "";
-    const govId = order.governorateId || "alex"; // Legacy support
+    const govId = order.governorateId || "alex";
     const gov = governorates?.find(g => g.id === govId);
     return gov?.name || govId || "";
-  }, [authUser, order, governorates, language]);
+  }, [authUser, order, governorates]);
 
   const availableStatuses = React.useMemo(() => {
     if (!order || !canEditStatus || !orderStatuses?.length) return [];
@@ -209,6 +219,21 @@ export function OrderQuickView({ orderId, onClose }: { orderId: string; onClose:
   }
 
   if (isLoadingOrder || !order) return <div className="p-8"><Skeleton className="h-64 w-full" /></div>;
+
+  if (!isAuthorized) {
+    return (
+        <div className="flex flex-col items-center justify-center min-h-[300px] p-8 space-y-4">
+            <ShieldAlert className="h-12 w-12 text-destructive" />
+            <h2 className="text-xl font-bold">{language === 'ar' ? 'غير مصرح لك' : 'Unauthorized'}</h2>
+            <p className="text-muted-foreground text-center text-sm">
+                {language === 'ar' 
+                    ? 'هذا الطلب يتبع فرعاً آخر.' 
+                    : 'This order belongs to another branch.'}
+            </p>
+            <Button variant="outline" onClick={onClose}>{language === 'ar' ? 'إغلاق' : 'Close'}</Button>
+        </div>
+    );
+  }
 
   const orderItems: OrderItem[] = Array.isArray(order.items) ? order.items : Object.values(order.items || {});
   

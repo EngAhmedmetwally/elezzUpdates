@@ -16,7 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { PlusCircle, Trash2, ChevronDown, Megaphone, Loader2 } from "lucide-react";
+import { PlusCircle, Trash2, ChevronDown, Megaphone, Loader2, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/components/language-provider";
 import type { Customer, Product, OrderItem, ShippingZone, AppSettings, Order, OrderEditHistoryItem, Governorate, AdType } from "@/lib/types";
@@ -87,6 +87,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
   const { data: appSettingsCollection, isLoading: isLoadingSettings } = useRealtimeCachedCollection<AppSettings>('app-settings');
 
   const products = React.useMemo(() => allProducts?.filter(p => p.isActive), [allProducts]);
+  const isSuperAdmin = user?.email === 'emergency.admin@elezz.com';
 
   const appSettings = React.useMemo(() => {
     if (!appSettingsCollection || appSettingsCollection.length === 0) return null;
@@ -94,6 +95,13 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
   }, [appSettingsCollection]);
 
   const isAutoIdEnabled = appSettings?.autoGenerateOrderId === true;
+
+  // Filter governorates for the current user if they are restricted
+  const visibleGovernorates = React.useMemo(() => {
+      if (!governorates) return [];
+      if (isSuperAdmin || user?.governorateId === 'all') return governorates;
+      return governorates.filter(g => g.id === user?.governorateId);
+  }, [governorates, user, isSuperAdmin]);
 
   const form = useForm<OrderFormValues>({
     resolver: zodResolver(orderFormSchema),
@@ -104,7 +112,7 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
       customerPhone1: "",
       customerPhone2: "",
       customerAddress: "",
-      governorateId: user?.governorateId !== 'all' ? user?.governorateId : "alex",
+      governorateId: (user?.governorateId && user?.governorateId !== 'all') ? user.governorateId : "alex",
       zoning: "",
       adTypeName: "",
       paymentMethod: "نقدي عند الاستلام",
@@ -142,8 +150,10 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                 weight: item.weight || undefined
             })),
         });
+    } else if (user?.governorateId && user?.governorateId !== 'all') {
+        form.setValue("governorateId", user.governorateId);
     }
-  }, [isEditMode, orderToEdit, form]);
+  }, [isEditMode, orderToEdit, form, user]);
 
   const [customerSearch, setCustomerSearch] = React.useState("");
   const allCustomers = customers || [];
@@ -254,7 +264,6 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                 }
                 orderId = data.id;
 
-                // PREVENTION: Check if ID already exists before creating
                 const existingCheck = await get(ref(database, `order-lookup/${orderId}`));
                 if (existingCheck.exists()) {
                     form.setError("id", { message: language === 'ar' ? "رقم الطلب موجود بالفعل ومكرر!" : "Order ID already exists (Duplicate)!" });
@@ -356,6 +365,8 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
     }
   }
   
+  const isGovSelectDisabled = !isSuperAdmin && user?.governorateId !== 'all';
+
   return (
     <>
         <Form {...form}>
@@ -470,17 +481,26 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
                     <FormField control={form.control} name="governorateId" render={({ field }) => (
                         <FormItem>
                             <FormLabel className="dark:text-yellow-400">
-                                {language === 'ar' ? 'المحافظة' : 'Governorate'}
+                                {language === 'ar' ? 'المحافظة / الفرع' : 'Governorate / Branch'}
                                 <span className="text-destructive ms-1">*</span>
                             </FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value}>
-                                <FormControl>
-                                    <SelectTrigger><SelectValue placeholder="اختر المحافظة" /></SelectTrigger>
-                                </FormControl>
-                                <SelectContent>
-                                    {governorates.map(gov => <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
+                            <div className="relative">
+                                <Select 
+                                    onValueChange={field.onChange} 
+                                    value={field.value}
+                                    disabled={isGovSelectDisabled}
+                                >
+                                    <FormControl>
+                                        <SelectTrigger className={cn(isGovSelectDisabled && "bg-muted/50")}>
+                                            <SelectValue placeholder="اختر المحافظة" />
+                                        </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                        {visibleGovernorates.map(gov => <SelectItem key={gov.id} value={gov.id}>{gov.name}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                                {isGovSelectDisabled && <Lock className="absolute right-10 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/50" />}
+                            </div>
                             <FormMessage />
                         </FormItem>
                     )}/>
