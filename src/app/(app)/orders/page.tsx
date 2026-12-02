@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -252,9 +251,9 @@ export default function OrdersPage() {
       <PageHeader 
         title={
           <div className="flex flex-col">
-            <span className="text-orange-600">{language === 'ar' ? 'الطلبات' : 'Orders'}</span>
+            <span className="text-orange-600 font-black">{language === 'ar' ? 'قائمة الطلبات' : 'Orders Management'}</span>
             <span className="text-xs font-normal text-muted-foreground mt-1">
-              {language === 'ar' ? 'الفرع:' : 'Branch:'} {currentBranchName}
+              {language === 'ar' ? 'الفرع الحالي:' : 'Current Branch:'} {currentBranchName}
             </span>
           </div>
         }
@@ -262,9 +261,9 @@ export default function OrdersPage() {
         <div className="flex flex-wrap gap-2">
             <Dialog open={isNewOrderOpen} onOpenChange={setIsNewOrderOpen}>
             <DialogTrigger asChild>
-                <Button>
+                <Button className="h-11 px-6 font-bold">
                 <PlusCircle className="me-2 h-4 w-4" />
-                {language === 'ar' ? 'طلب جديد' : 'New Order'}
+                {language === 'ar' ? 'أوردر جديد' : 'New Order'}
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -278,11 +277,11 @@ export default function OrdersPage() {
             
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline"><MoreHorizontal className="me-2 h-4 w-4" />{language === 'ar' ? 'إجراءات' : 'Actions'}</Button>
+                    <Button variant="outline" className="h-11"><MoreHorizontal className="me-2 h-4 w-4" />{language === 'ar' ? 'إجراءات' : 'Actions'}</Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
                     <DropdownMenuItem onSelect={() => document.getElementById('import-orders')?.click()}>
-                        <Upload className="me-2 h-4 w-4" />{language === 'ar' ? 'استيراد' : 'Import'}
+                        <Upload className="me-2 h-4 w-4" />{language === 'ar' ? 'استيراد من إكسل' : 'Import Excel'}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
@@ -291,31 +290,30 @@ export default function OrdersPage() {
         <input type="file" id="import-orders" className="hidden" accept=".xlsx, .xls, .csv" onChange={() => {}} />
       </PageHeader>
 
-      <Card className="border-primary shadow-lg overflow-hidden border-2">
-        <CardContent className="p-5">
+      <Card className="border-primary shadow-xl overflow-hidden border-4">
+        <CardContent className="p-5 bg-white dark:bg-slate-900">
             <form onSubmit={onSearchSubmit} className="flex flex-col md:flex-row gap-4 items-center">
                 <div className="flex-1 w-full relative">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-6 w-6 text-primary z-10" />
                     <Input 
                         placeholder={language === 'ar' ? 'رقم طلب، هاتف، أو اسم العميل...' : 'Order ID, Phone, or Name...'}
-                        className="h-14 pl-12 text-xl font-black border-primary focus-visible:ring-primary bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 placeholder:text-slate-500 placeholder:font-normal"
+                        className="h-16 pl-12 text-2xl font-black border-primary border-2 focus-visible:ring-primary bg-white dark:bg-black text-slate-950 dark:text-white placeholder:text-slate-400 placeholder:font-normal"
                         value={searchInput}
                         onChange={(e) => setSearchInput(e.target.value)}
                     />
                     {isDeepSearching && (
                         <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                             <RefreshCw className="h-5 w-5 text-primary animate-spin" />
+                             <RefreshCw className="h-6 w-6 text-primary animate-spin" />
                         </div>
                     )}
                 </div>
                 <div className="flex gap-2 shrink-0 w-full md:w-auto">
-                    <Button type="submit" className="h-14 px-8 text-lg font-bold gap-2 flex-1 md:flex-none">
-                        <Search className="h-5 w-5" />
-                        {language === 'ar' ? 'بحث' : 'Search'}
+                    <Button type="submit" className="h-16 px-10 text-xl font-black gap-2 flex-1 md:flex-none">
+                        <Search className="h-6 w-6" />
+                        {language === 'ar' ? 'ابحث' : 'Search'}
                     </Button>
-                     <Button type="button" variant="secondary" onClick={() => { setSearchInput(""); setActiveSearchTerm(""); setExtraFoundOrders([]); }} className="h-14 px-6 gap-2">
-                        <RefreshCw className="h-4 w-4" />
-                        {language === 'ar' ? 'مسح' : 'Clear'}
+                     <Button type="button" variant="secondary" onClick={() => { setSearchInput(""); setActiveSearchTerm(""); setExtraFoundOrders([]); }} className="h-16 px-6 gap-2">
+                        <RefreshCw className="h-5 w-5" />
                     </Button>
                 </div>
             </form>
@@ -324,18 +322,19 @@ export default function OrdersPage() {
                 <div className="mt-4 p-4 bg-destructive/10 border-2 border-destructive text-destructive rounded-xl flex items-start gap-3 animate-in zoom-in-95 duration-300">
                     <AlertCircle className="h-6 w-6 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                        <span className="font-black text-base">
+                        <span className="font-black text-lg">
                             {language === 'ar' 
                                 ? `تنبيه: تم العثور على ${duplicatesCount} سجلات مكررة تحمل الرقم "${activeSearchTerm}"!` 
                                 : `Warning: Found ${duplicatesCount} duplicated records for ID "${activeSearchTerm}"!`}
                         </span>
+                        <p className="text-sm opacity-90 mt-1">{language === 'ar' ? 'استخدم أدوات الإصلاح في الإعدادات لحل هذه المشكلة.' : 'Use Repair Tools in Settings to fix this.'}</p>
                     </div>
                 </div>
             )}
             
             {searchNotFound && activeSearchTerm && !isDeepSearching && (
-                <div className="mt-4 p-3 bg-muted text-muted-foreground text-sm text-center rounded-lg font-medium border border-dashed">
-                    {language === 'ar' ? 'لم يتم العثور على نتائج.' : 'No matching results found.'}
+                <div className="mt-4 p-4 bg-muted text-muted-foreground text-lg text-center rounded-lg font-black border-2 border-dashed">
+                    {language === 'ar' ? 'لم يتم العثور على نتائج تطابق هذا البحث.' : 'No matching results found.'}
                 </div>
             )}
         </CardContent>
@@ -356,7 +355,7 @@ export default function OrdersPage() {
               {hasMultiGovAccess && (
                   <div className="w-full sm:w-64">
                     <Select value={govFilter} onValueChange={setGovFilter}>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger className="w-full h-11">
                             <div className="flex items-center gap-2">
                                 <MapPin className="h-4 w-4 text-muted-foreground" />
                                 <SelectValue placeholder={language === 'ar' ? "تصفية بالمحافظة" : "Filter by Governorate"} />
@@ -375,7 +374,7 @@ export default function OrdersPage() {
                 value={statusFilter}
                 onValueChange={setStatusFilter}
               >
-                <SelectTrigger className="w-full sm:w-64">
+                <SelectTrigger className="w-full sm:w-64 h-11">
                   <SelectValue placeholder={language === 'ar' ? "فلترة حسب الحالة" : "Filter by status"} />
                 </SelectTrigger>
                 <SelectContent>
@@ -389,8 +388,8 @@ export default function OrdersPage() {
               </Select>
           </div>
         </div>
-        <Card className="lg:col-span-1">
-            <CardHeader className="p-4"><CardTitle className="text-sm font-medium">{language === 'ar' ? 'ملخص الحالات' : 'Status Summary'}</CardTitle></CardHeader>
+        <Card className="lg:col-span-1 shadow-sm">
+            <CardHeader className="p-4 pb-2"><CardTitle className="text-sm font-bold">{language === 'ar' ? 'ملخص الحالات' : 'Status Summary'}</CardTitle></CardHeader>
             <CardContent className="p-4">
                 <OrdersStatusPieChart data={ordersByStatus} />
             </CardContent>
@@ -411,8 +410,8 @@ export default function OrdersPage() {
             governorates={governorates}
           />
           {hasMoreOrders && (
-            <div className="flex justify-center mt-4">
-              <Button onClick={loadMoreOrders} variant="outline">{language === 'ar' ? 'تحميل المزيد' : 'Load More'}</Button>
+            <div className="flex justify-center mt-6 pb-10">
+              <Button onClick={loadMoreOrders} variant="outline" className="h-12 px-10 font-bold border-2">{language === 'ar' ? 'تحميل المزيد من الطلبات' : 'Load More Orders'}</Button>
             </div>
           )}
         </>

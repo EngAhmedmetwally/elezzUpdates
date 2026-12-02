@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -263,7 +262,7 @@ export default function OrderDetailsPage() {
         <PageHeader 
           title={
             <div className="flex flex-col">
-              <span>{`${language === 'ar' ? 'طلب' : 'Order'} ${order.id}`}</span>
+              <span className="font-black">{`${language === 'ar' ? 'طلب رقم' : 'Order #'} ${order.id}`}</span>
               <span className="text-xs font-normal text-muted-foreground mt-1">
                 {language === 'ar' ? 'الفرع:' : 'Branch:'} {currentBranchName}
               </span>
@@ -271,10 +270,10 @@ export default function OrderDetailsPage() {
           } 
         >
             <form onSubmit={handleQuickSearch} className="relative w-full sm:w-80">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-primary z-10" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-6 w-6 text-primary z-10" />
                 <Input 
-                    placeholder={language === 'ar' ? 'رقم طلب، هاتف، أو اسم...' : 'ID, Phone, or Name...'} 
-                    className="pl-10 h-11 border-primary focus-visible:ring-primary bg-white dark:bg-slate-900 text-slate-950 dark:text-slate-50 text-lg font-black placeholder:text-slate-500 placeholder:font-normal"
+                    placeholder={language === 'ar' ? 'بحث عن طلب آخر...' : 'Search another order...'} 
+                    className="pl-10 h-14 border-primary border-2 focus-visible:ring-primary bg-white dark:bg-black text-slate-950 dark:text-white text-xl font-black placeholder:text-slate-400 placeholder:font-normal"
                     value={quickSearchTerm}
                     onChange={(e) => setQuickSearchTerm(e.target.value)}
                 />
@@ -284,13 +283,13 @@ export default function OrderDetailsPage() {
         <PendingOrdersList />
 
         {order.notes && (
-            <Card className="border-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 shadow-md">
+            <Card className="border-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 shadow-md border-2">
                 <CardContent className="p-6">
                     <div className="flex items-center gap-3 mb-3 text-yellow-800 dark:text-yellow-400">
                         <MessageSquare className="h-6 w-6" />
-                        <h3 className="text-lg font-bold text-start">{language === 'ar' ? 'ملاحظات الطلب الهامة' : 'Important Order Notes'}</h3>
+                        <h3 className="text-lg font-black text-start">{language === 'ar' ? 'ملاحظات الطلب الهامة' : 'Important Order Notes'}</h3>
                     </div>
-                    <p className="text-base font-medium leading-relaxed text-start">{order.notes}</p>
+                    <p className="text-base font-bold leading-relaxed text-start">{order.notes}</p>
                 </CardContent>
             </Card>
         )}
@@ -302,54 +301,54 @@ export default function OrderDetailsPage() {
                 <CardContent className="space-y-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                         <div className="space-y-1 text-start">
-                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'الاسم الكامل' : 'Full Name'}</label>
-                            <p className="text-xl font-bold">{order.customerName}</p>
+                            <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'الاسم الكامل' : 'Full Name'}</label>
+                            <p className="text-2xl font-black text-slate-900 dark:text-slate-50">{order.customerName}</p>
                         </div>
                         {order.facebookName && (
                             <div className="space-y-1 text-start">
-                                <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'رابط/اسم فيسبوك' : 'Facebook'}</label>
-                                <p className="flex items-center gap-2 font-medium text-blue-600">
+                                <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'رابط/اسم فيسبوك' : 'Facebook'}</label>
+                                <p className="flex items-center gap-2 font-black text-blue-600">
                                     <Facebook className="h-4 w-4" /> {order.facebookName}
                                 </p>
                             </div>
                         )}
                         <div className="space-y-1 text-start">
-                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'رقم الهاتف 1' : 'Phone 1'}</label>
-                            <p className="flex items-center gap-2 text-lg font-bold">
-                                <Phone className="h-4 w-4 text-green-600" /> {order.customerPhone1}
+                            <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'رقم الهاتف 1' : 'Phone 1'}</label>
+                            <p className="flex items-center gap-2 text-xl font-black text-green-700 dark:text-green-400">
+                                <Phone className="h-4 w-4" /> {order.customerPhone1}
                             </p>
                         </div>
                         {order.customerPhone2 && (
                             <div className="space-y-1 text-start">
-                                <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'رقم الهاتف 2' : 'Phone 2'}</label>
-                                <p className="flex items-center gap-2 text-lg font-bold">
+                                <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'رقم الهاتف 2' : 'Phone 2'}</label>
+                                <p className="flex items-center gap-2 text-xl font-black">
                                     <Phone className="h-4 w-4 text-green-600" /> {order.customerPhone2}
                                 </p>
                             </div>
                         )}
                         <div className="sm:col-span-2 space-y-1 text-start">
-                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'العنوان بالتفصيل' : 'Address'}</label>
-                            <p className="flex items-start gap-2 text-base font-medium bg-muted/30 p-3 rounded-lg border">
-                                <MapPin className="h-5 w-5 mt-0.5 text-primary shrink-0" />
+                            <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'العنوان بالتفصيل' : 'Address'}</label>
+                            <p className="flex items-start gap-2 text-lg font-bold bg-muted/30 p-4 rounded-xl border-2">
+                                <MapPin className="h-6 w-6 mt-0.5 text-primary shrink-0" />
                                 {order.customerAddress}
                             </p>
                         </div>
                         <div className="space-y-1 text-start">
-                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'المنطقة (Zoning)' : 'Zone'}</label>
-                            <p className="inline-block px-4 py-1.5 bg-primary text-primary-foreground rounded-full text-sm font-bold shadow-sm">
+                            <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'المنطقة (Zoning)' : 'Zone'}</label>
+                            <p className="inline-block px-5 py-2 bg-primary text-primary-foreground rounded-full text-sm font-black shadow-md">
                                 {order.zoning}
                             </p>
                         </div>
                         <div className="space-y-1 text-start">
-                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'مصدر الطلب' : 'Ad Source'}</label>
-                            <p className="flex items-center gap-2 text-base font-bold text-orange-600">
-                                <Megaphone className="h-4 w-4" />
+                            <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'مصدر الطلب' : 'Ad Source'}</label>
+                            <p className="flex items-center gap-2 text-lg font-black text-orange-600">
+                                <Megaphone className="h-5 w-5" />
                                 {order.adTypeName || '-'}
                             </p>
                         </div>
                         <div className="space-y-1 text-start">
-                            <label className="text-xs text-muted-foreground uppercase">{language === 'ar' ? 'طريقة الدفع' : 'Payment'}</label>
-                            <p className="text-base font-bold">{order.paymentMethod}</p>
+                            <label className="text-xs text-muted-foreground uppercase font-black">{language === 'ar' ? 'طريقة الدفع' : 'Payment'}</label>
+                            <p className="text-lg font-black">{order.paymentMethod}</p>
                         </div>
                     </div>
                 </CardContent>
@@ -361,64 +360,64 @@ export default function OrderDetailsPage() {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead>{language === 'ar' ? 'المنتج' : 'Product'}</TableHead>
-                                <TableHead className="text-center">{language === 'ar' ? 'الكمية' : 'Qty'}</TableHead>
-                                <TableHead className="text-end">{language === 'ar' ? 'السعر' : 'Price'}</TableHead>
-                                <TableHead className="text-end">{language === 'ar' ? 'المجموع' : 'Total'}</TableHead>
+                                <TableHead className="font-black">{language === 'ar' ? 'المنتج' : 'Product'}</TableHead>
+                                <TableHead className="text-center font-black">{language === 'ar' ? 'الكمية' : 'Qty'}</TableHead>
+                                <TableHead className="text-end font-black">{language === 'ar' ? 'السعر' : 'Price'}</TableHead>
+                                <TableHead className="text-end font-black">{language === 'ar' ? 'المجموع' : 'Total'}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {orderItems.map((item, index) => (
                                 <TableRow key={index}>
-                                    <TableCell className="text-start">{item.productName}</TableCell>
-                                    <TableCell className="text-center">{item.quantity}</TableCell>
-                                    <TableCell className="text-end">{formatCurrency(item.price, language)}</TableCell>
-                                    <TableCell className="text-end">{formatCurrency(item.price * item.quantity, language)}</TableCell>
+                                    <TableCell className="text-start font-bold">{item.productName}</TableCell>
+                                    <TableCell className="text-center font-black">{item.quantity}</TableCell>
+                                    <TableCell className="text-end font-medium">{formatCurrency(item.price, language)}</TableCell>
+                                    <TableCell className="text-end font-black text-slate-900 dark:text-slate-50">{formatCurrency(item.price * item.quantity, language)}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
                     </Table>
-                    <div className="mt-4 space-y-2 border-t pt-4">
-                        <div className="flex justify-between"><span>{language === 'ar' ? 'مجموع المنتجات' : 'Subtotal'}</span><span>{formatCurrency(itemsSubtotal, language)}</span></div>
-                        <div className="flex justify-between"><span>{language === 'ar' ? 'تكلفة الشحن' : 'Shipping'}</span><span>{formatCurrency(order.shippingCost || 0, language)}</span></div>
-                        <div className="flex justify-between font-bold text-lg text-primary border-t pt-2"><span>{language === 'ar' ? 'الإجمالي الكلي' : 'Total'}</span><span>{formatCurrency(order.total, language)}</span></div>
+                    <div className="mt-6 space-y-3 border-t-2 pt-4">
+                        <div className="flex justify-between text-sm font-medium"><span>{language === 'ar' ? 'مجموع المنتجات' : 'Subtotal'}</span><span>{formatCurrency(itemsSubtotal, language)}</span></div>
+                        <div className="flex justify-between text-sm font-medium"><span>{language === 'ar' ? 'تكلفة الشحن' : 'Shipping'}</span><span>{formatCurrency(order.shippingCost || 0, language)}</span></div>
+                        <div className="flex justify-between font-black text-2xl text-primary border-t-4 border-double pt-4"><span>{language === 'ar' ? 'الإجمالي الكلي' : 'Total'}</span><span>{formatCurrency(order.total, language)}</span></div>
                     </div>
                 </CardContent>
             </Card>
              <StatusHistoryTimeline history={order.statusHistory} />
           </div>
           <div className="space-y-8">
-              <Card className="border-primary/20 bg-primary/5">
+              <Card className="border-primary/40 bg-primary/5 border-2 shadow-sm">
                   <CardHeader><CardTitle>{language === 'ar' ? 'الإجراءات' : 'Actions'}</CardTitle></CardHeader>
                   <CardContent className="flex flex-col gap-3">
-                      <Button variant="outline" className="w-full justify-start h-11" onClick={() => setIsHistoryModalOpen(true)}>
-                          <History className="me-2 h-4 w-4" />
+                      <Button variant="outline" className="w-full justify-start h-12 font-bold border-2" onClick={() => setIsHistoryModalOpen(true)}>
+                          <History className="me-3 h-5 w-5" />
                           {language === 'ar' ? 'سجل التعديلات' : 'Edit History'}
                       </Button>
                       {canEditOrder && (
-                          <Button variant="outline" className="w-full justify-start h-11" onClick={() => setIsEditModalOpen(true)}>
-                              <Edit className="me-2 h-4 w-4" />
+                          <Button variant="outline" className="w-full justify-start h-12 font-bold border-2" onClick={() => setIsEditModalOpen(true)}>
+                              <Edit className="me-3 h-5 w-5" />
                               {language === 'ar' ? 'تعديل البيانات' : 'Edit Order'}
                           </Button>
                       )}
-                      <Button variant="outline" className="w-full justify-start h-11" onClick={() => setIsSharePreviewOpen(true)}>
-                          <Share2 className="me-2 h-4 w-4" />
+                      <Button variant="outline" className="w-full justify-start h-12 font-bold border-2" onClick={() => setIsSharePreviewOpen(true)}>
+                          <Share2 className="me-3 h-5 w-5" />
                           {language === 'ar' ? 'مشاركة كصورة' : 'Share Image'}
                       </Button>
-                      <Button variant="default" className="w-full justify-start h-11" onClick={() => window.print()}>
-                          <Printer className="me-2 h-4 w-4" />
+                      <Button variant="default" className="w-full justify-start h-12 font-black shadow-lg" onClick={() => window.print()}>
+                          <Printer className="me-3 h-5 w-5" />
                           {language === 'ar' ? 'طباعة الفاتورة' : 'Print Receipt'}
                       </Button>
                   </CardContent>
               </Card>
 
-              <Card>
+              <Card className="border-orange-400 border-2">
                   <CardHeader><CardTitle>{language === 'ar' ? 'تغيير الحالة' : 'Change Status'}</CardTitle></CardHeader>
                   <CardContent className="space-y-4">
-                      <StatusBadge status={order.status} className="w-full text-center py-2" />
+                      <StatusBadge status={order.status} className="w-full text-center py-3 text-lg font-black" />
                        <Select onValueChange={(val: OrderStatus) => { setSelectedStatus(val); setIsNoteModalOpen(true); }} disabled={availableStatuses.length === 0}>
-                          <SelectTrigger className="h-11"><SelectValue placeholder={language === 'ar' ? "اختر حالة جديدة" : "Update status"} /></SelectTrigger>
-                          <SelectContent>{availableStatuses.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+                          <SelectTrigger className="h-12 font-bold border-2"><SelectValue placeholder={language === 'ar' ? "اختر حالة جديدة" : "Update status"} /></SelectTrigger>
+                          <SelectContent>{availableStatuses.map(s => <SelectItem key={s} value={s} className="font-bold">{s}</SelectItem>)}</SelectContent>
                       </Select>
                   </CardContent>
               </Card>
@@ -426,13 +425,13 @@ export default function OrderDetailsPage() {
                   <CardHeader><CardTitle>{language === 'ar' ? 'المسؤولين' : 'Personnel'}</CardTitle></CardHeader>
                   <CardContent className="space-y-4 text-sm text-start">
                       <div>
-                          <p className="text-muted-foreground mb-1">{language === 'ar' ? 'الوسيط (Moderator)' : 'Moderator'}</p>
-                          <p className="font-bold">{order.moderatorName}</p>
+                          <p className="text-muted-foreground font-bold mb-1">{language === 'ar' ? 'الوسيط (Moderator)' : 'Moderator'}</p>
+                          <p className="font-black text-base">{order.moderatorName}</p>
                       </div>
                       {order.courierName && (
                           <div>
-                              <p className="text-muted-foreground mb-1">{language === 'ar' ? 'المندوب (Courier)' : 'Courier'}</p>
-                              <p className="font-bold">{order.courierName}</p>
+                              <p className="text-muted-foreground font-bold mb-1">{language === 'ar' ? 'المندوب (Courier)' : 'Courier'}</p>
+                              <p className="font-black text-base text-orange-600">{order.courierName}</p>
                           </div>
                       )}
                   </CardContent>
@@ -466,11 +465,11 @@ export default function OrderDetailsPage() {
                         <div className="space-y-2 text-start">
                             <Label>{language === 'ar' ? 'اختر المندوب' : 'Select Courier'}</Label>
                             <Select onValueChange={setSelectedCourierId} value={selectedCourierId}>
-                                <SelectTrigger>
+                                <SelectTrigger className="h-11 border-2">
                                     <SelectValue placeholder={language === 'ar' ? 'اختر المندوب المسؤول' : 'Choose a courier'} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {couriers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                                    {couriers.map(c => <SelectItem key={c.id} value={c.id} className="font-bold">{c.name}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -481,12 +480,14 @@ export default function OrderDetailsPage() {
                             value={note} 
                             onChange={e => setNote(e.target.value)} 
                             placeholder={language === 'ar' ? 'اكتب ملاحظتك هنا (اختياري)...' : 'Write a note (optional)...'}
+                            className="font-bold"
                         />
                     </div>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => { setIsNoteModalOpen(false); setNote(""); setSelectedCourierId(""); }}>{language === 'ar' ? 'إلغاء' : 'Cancel'}</Button>
                     <Button 
+                        className="font-black"
                         disabled={selectedStatus === 'تم الشحن' && !selectedCourierId} 
                         onClick={() => handleStatusUpdate(selectedStatus!, note, selectedCourierId)}
                     >
