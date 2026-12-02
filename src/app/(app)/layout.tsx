@@ -197,7 +197,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <SidebarContent>
             <SidebarMenu>
               {visibleNavItems.map((item) => (
-                <SidebarMenuItem key={item.href || item.label}>
+                <SidebarMenuItem key={item.id}>
                   {item.children ? (
                     <>
                       <SidebarMenuButton
@@ -212,7 +212,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                       </SidebarMenuButton>
                       <SidebarMenuSub>
                         {item.children.map((child) => (
-                          <SidebarMenuSubItem key={child.href}>
+                          <SidebarMenuSubItem key={child.id}>
                             <SidebarMenuSubButton asChild isActive={pathname === child.href}>
                                 <Link href={child.href}>{language === 'ar' ? child.arLabel : child.label}</Link>
                             </SidebarMenuSubButton>
@@ -243,7 +243,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <UserNav />
             </div>
           </SidebarFooter>
-        </Sidebar>
+        </Sidebar>Rail
       )}
       <SidebarInset>
         <div className="flex h-full flex-col">
