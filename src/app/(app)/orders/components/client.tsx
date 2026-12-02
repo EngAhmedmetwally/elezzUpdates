@@ -21,7 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useLanguage } from "@/components/language-provider";
-import type { Order, OrderStatus, OrderItem } from "@/lib/types";
+import type { Order, OrderStatus, OrderItem, Governorate } from "@/lib/types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { StatusBadge } from "@/components/status-badge";
@@ -29,6 +29,7 @@ import { RowActions } from "./row-actions";
 import { formatCurrency } from "@/lib/utils";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { OrderQuickView } from "./order-quick-view";
+import { MapPin } from "lucide-react";
 
 
 interface DataTableProps<TData extends Order, TValue> {
@@ -36,6 +37,7 @@ interface DataTableProps<TData extends Order, TValue> {
   data: TData[];
   onUpdate: () => void;
   statuses: OrderStatus[];
+  governorates?: Governorate[];
 }
 
 export function OrdersClient<TData extends Order, TValue>({
@@ -43,6 +45,7 @@ export function OrdersClient<TData extends Order, TValue>({
   data,
   onUpdate,
   statuses,
+  governorates = [],
 }: DataTableProps<TData, TValue>) {
   const router = useRouter();
   const [sorting, setSorting] = React.useState<SortingState>([]);
@@ -123,51 +126,60 @@ export function OrdersClient<TData extends Order, TValue>({
               const totalCommission = row.original.totalCommission || 0;
               const items: OrderItem[] = Array.isArray(row.original.items) ? row.original.items : Object.values(row.original.items || {});
               
+              const govId = row.original.governorateId || "alex";
+              const gov = governorates.find(g => g.id === govId);
+              
               return (
                 <Card 
                   key={row.id} 
                   data-state={row.getIsSelected() && "selected"} 
-                  className="data-[state=selected]:bg-muted/50 cursor-pointer active:scale-[0.98] transition-transform select-none"
+                  className="data-[state=selected]:bg-muted/50 cursor-pointer active:scale-[0.98] transition-transform select-none border-2"
                   onPointerDown={(e) => onTouchStart(e, row.original.id)}
                   onPointerMove={onTouchMove}
                   onPointerUp={() => onTouchEnd(row.original)}
                   onPointerLeave={() => { if(timerRef.current) clearTimeout(timerRef.current); }}
                 >
                   <CardHeader className="p-4">
-                    <div className="flex items-center gap-4">
-                       <div onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-start gap-4">
+                       <div className="pt-1" onClick={(e) => e.stopPropagation()}>
                         {selectCell && flexRender(
                             selectCell.column.columnDef.cell,
                             selectCell.getContext()
                         )}
                       </div>
-                      <div className="flex-1">
-                        <div className="font-bold">{row.original.id}</div>
-                        <div className="text-sm text-muted-foreground">{new Date(row.original.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}</div>
+                      <div className="flex-1 text-start">
+                        <div className="flex items-center gap-2 mb-1">
+                            <span className="font-black text-lg">#{row.original.id}</span>
+                            <div className="flex items-center gap-1 text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded-full border border-orange-100">
+                                <MapPin className="h-3 w-3" />
+                                {gov?.name || govId}
+                            </div>
+                        </div>
+                        <div className="text-xs text-muted-foreground font-medium">{new Date(row.original.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}</div>
                       </div>
-                      <StatusBadge status={row.original.status} />
+                      <StatusBadge status={row.original.status} className="shrink-0" />
                     </div>
                   </CardHeader>
                   <CardContent className="p-4 pt-0 space-y-4">
-                    <div>
-                      <div className="font-medium">{row.original.customerName}</div>
-                      <div className="text-sm text-muted-foreground">{row.original.customerPhone1}</div>
-                      <div className="mt-2 text-xs text-muted-foreground italic line-clamp-1">
+                    <div className="text-start">
+                      <div className="font-black text-base text-slate-900 dark:text-slate-100">{row.original.customerName}</div>
+                      <div className="text-sm font-bold text-green-600">{row.original.customerPhone1}</div>
+                      <div className="mt-2 text-xs text-muted-foreground italic line-clamp-1 bg-muted/30 p-1 rounded">
                         {items.map(i => `${i.productName} (${i.quantity})`).join(', ')}
                       </div>
                     </div>
-                    <div className="flex justify-between items-end">
+                    <div className="flex justify-between items-end border-t pt-3">
                       <div className="flex gap-4 items-end">
-                        <div>
-                          <div className="text-xs text-muted-foreground">{language === 'ar' ? 'الإجمالي' : 'Total'}</div>
-                          <div className="font-bold">
+                        <div className="text-start">
+                          <div className="text-[10px] font-bold text-muted-foreground uppercase">{language === 'ar' ? 'الإجمالي' : 'Total'}</div>
+                          <div className="font-black text-lg text-primary">
                             {formatCurrency(row.original.total, language)}
                           </div>
                         </div>
                         {row.original.status !== 'ملغي' && (
-                            <div>
-                                <div className="text-xs text-muted-foreground">{language === 'ar' ? 'إجمالي العمولة' : 'Total Commission'}</div>
-                                <div className="font-bold">
+                            <div className="text-start">
+                                <div className="text-[10px] font-bold text-muted-foreground uppercase">{language === 'ar' ? 'العمولة' : 'Comm.'}</div>
+                                <div className="font-bold text-sm text-orange-600">
                                   {formatCurrency(totalCommission, language)}
                                 </div>
                             </div>

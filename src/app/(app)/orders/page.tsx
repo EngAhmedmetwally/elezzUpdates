@@ -405,6 +405,7 @@ export default function OrdersPage() {
             columns={columns} 
             statuses={uniqueOrderStatuses} 
             onUpdate={() => {}} 
+            governorates={governorates}
           />
           {hasMoreOrders && (
             <div className="flex justify-center mt-4">
