@@ -68,18 +68,18 @@ const navItems = [
     href: "/reports",
     id: "reports",
     children: [
-      { href: "/reports", label: "Commissions", arLabel: "العمولات", id: "commissions" },
-      { href: "/reports/adjustments", label: "Bonuses & Discounts", arLabel: "الخصومات والمكافآت", id: "adjustments" },
-      { href: "/reports/products", label: "Products", arLabel: "المنتجات", id: "products" },
-      { href: "/reports/products-comparison", label: "Products Comparison", arLabel: "مقارنة المنتجات", id: "productsComparison" },
-      { href: "/reports/staff", label: "Staff", arLabel: "الموظفون", id: "staff" },
-      { href: "/reports/moderators-comparison", label: "Moderators Comparison", arLabel: "مقارنة الوسطاء", id: "moderatorsComparison" },
-      { href: "/reports/daily", label: "Daily", arLabel: "اليومية", id: "daily" },
-      { href: "/reports/ad-types", label: "Ad Performance", arLabel: "أداء الإعلانات", id: "adTypes" },
-      { href: "/reports/courier-collection", label: "Courier Collection", arLabel: "تحصيل المناديب", id: "courierCollection" },
-      { href: "/reports/shipping", label: "Shipping", arLabel: "الشحن", id: "shipping" },
-      { href: "/reports/preparation-time", label: "Preparation Time", arLabel: "وقت التجهيز", id: "preparationTime" },
-      { href: "/reports/cancelled", label: "Cancelled Orders", arLabel: "الطلبات الملغاة", id: "cancelled" },
+      { href: "/reports", label: "Commissions", arLabel: "العمولات", id: "report_commissions" },
+      { href: "/reports/adjustments", label: "Bonuses & Discounts", arLabel: "الخصومات والمكافآت", id: "report_adjustments" },
+      { href: "/reports/products", label: "Products", arLabel: "المنتجات", id: "report_products" },
+      { href: "/reports/products-comparison", label: "Products Comparison", arLabel: "مقارنة المنتجات", id: "report_productsComparison" },
+      { href: "/reports/staff", label: "Staff", arLabel: "الموظفون", id: "report_staff" },
+      { href: "/reports/moderators-comparison", label: "Moderators Comparison", arLabel: "مقارنة الوسطاء", id: "report_moderatorsComparison" },
+      { href: "/reports/daily", label: "Daily", arLabel: "اليومية", id: "report_daily" },
+      { href: "/reports/ad-types", label: "Ad Performance", arLabel: "أداء الإعلانات", id: "report_adTypes" },
+      { href: "/reports/courier-collection", label: "Courier Collection", arLabel: "تحصيل المناديب", id: "report_courierCollection" },
+      { href: "/reports/shipping", label: "Shipping", arLabel: "الشحن", id: "report_shipping" },
+      { href: "/reports/preparation-time", label: "Preparation Time", arLabel: "وقت التجهيز", id: "report_preparationTime" },
+      { href: "/reports/cancelled", label: "Cancelled Orders", arLabel: "الطلبات الملغاة", id: "report_cancelled" },
     ],
   },
 ];
@@ -133,25 +133,23 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     if (!user) return [];
 
     return navItems.map(item => {
-        // Restricted screens for Super Admin only
         if (item.id === 'governorates' || item.id === 'loginHistory') {
             return isSuperAdmin ? item : null;
         }
 
-        // Admins see everything else
         if (isSuperAdmin || isAdminRole) return item;
 
-        // For Moderators/Couriers
         if (!user.permissions) return null;
         const permissions = user.permissions as any;
 
         if (item.id === 'reports' && item.children) {
             if (!permissions.reports) return null;
             const visibleChildren = item.children.filter(child => {
-                if (child.id === 'productsComparison' || child.id === 'moderatorsComparison') {
+                const reportKey = child.id.replace('report_', '');
+                if (reportKey === 'productsComparison' || reportKey === 'moderatorsComparison') {
                     return user.governorateId === 'all';
                 }
-                return permissions.reports[child.id]?.view === true;
+                return permissions.reports[reportKey]?.view === true;
             });
             if (visibleChildren.length > 0) {
                 return { ...item, children: visibleChildren, href: visibleChildren[0].href };
@@ -243,7 +241,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <UserNav />
             </div>
           </SidebarFooter>
-        </Sidebar>Rail
+          <SidebarRail />
+        </Sidebar>
       )}
       <SidebarInset>
         <div className="flex h-full flex-col">
