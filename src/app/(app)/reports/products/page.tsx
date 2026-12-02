@@ -17,7 +17,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { subDays } from "date-fns";
 import { formatCurrency } from "@/lib/utils";
 import { KpiCard } from "@/components/dashboard/kpi-card";
-import { Package, Weight, DollarSign, Search, CheckSquare, Square, MapPin } from "lucide-react";
+import { Package, Weight, DollarSign, Search, CheckSquare, Square, MapPin, RefreshCw } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/firebase";
@@ -33,7 +33,9 @@ export default function ProductsReportPage() {
   const [fromDate, setFromDate] = React.useState<Date | undefined>(subDays(new Date(), 7));
   const [toDate, setToDate] = React.useState<Date | undefined>(new Date());
   const [selectedGovId, setSelectedGovId] = React.useState<string>("all");
-  const [searchTerm, setSearchTerm] = React.useState("");
+  
+  const [searchInput, setSearchInput] = React.useState("");
+  const [activeSearchTerm, setActiveSearchTerm] = React.useState("");
   const [selectedProductNames, setSelectedProductNames] = React.useState<Set<string>>(new Set());
 
   const { data: allOrders, isLoading } = useRealtimeCachedCollection<Order>('orders');
@@ -89,19 +91,19 @@ export default function ProductsReportPage() {
   // 2. Apply SEARCH filter to the summary
   const searchFilteredData = React.useMemo(() => {
     let result = [...productsSummary];
-    if (searchTerm) {
-        const lowerSearch = searchTerm.toLowerCase();
+    if (activeSearchTerm) {
+        const lowerSearch = activeSearchTerm.toLowerCase();
         result = result.filter(p => p.name.toLowerCase().includes(lowerSearch));
     }
     return result;
-  }, [productsSummary, searchTerm]);
+  }, [productsSummary, activeSearchTerm]);
 
-  // Initial selection: Select all items on first load or when productsSummary changes
+  // Initial selection
   React.useEffect(() => {
-    if (productsSummary.length > 0 && selectedProductNames.size === 0 && !searchTerm) {
+    if (productsSummary.length > 0 && selectedProductNames.size === 0 && !activeSearchTerm) {
         setSelectedProductNames(new Set(productsSummary.map(p => p.name)));
     }
-  }, [productsSummary, searchTerm]);
+  }, [productsSummary, activeSearchTerm]);
 
   const handleSelectAll = () => {
     const newSelection = new Set(selectedProductNames);
@@ -123,6 +125,16 @@ export default function ProductsReportPage() {
         newSelection.add(name);
     }
     setSelectedProductNames(newSelection);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setActiveSearchTerm(searchInput);
+  };
+
+  const clearSearch = () => {
+    setSearchInput("");
+    setActiveSearchTerm("");
   };
 
   // 3. Calculate TOTALS based on SELECTED products
@@ -255,10 +267,20 @@ export default function ProductsReportPage() {
                         <Button variant="outline" size="sm" onClick={handleSelectAll} className="flex-1 sm:flex-none"><CheckSquare className="me-2 h-4 w-4" />{language === 'ar' ? 'تحديد الكل' : 'Select All'}</Button>
                         <Button variant="outline" size="sm" onClick={handleDeselectAll} className="flex-1 sm:flex-none"><Square className="me-2 h-4 w-4" />{language === 'ar' ? 'إلغاء التحديد' : 'Deselect'}</Button>
                     </div>
-                    <div className="relative w-full sm:w-64">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input placeholder={language === 'ar' ? 'بحث...' : 'Search...'} className="pl-10" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-                    </div>
+                    <form onSubmit={handleSearchSubmit} className="flex gap-2 w-full sm:w-80">
+                        <div className="relative flex-1">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Input placeholder={language === 'ar' ? 'بحث...' : 'Search...'} className="pl-10 text-slate-950 font-bold" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+                        </div>
+                        <Button type="submit">
+                            {language === 'ar' ? 'فلترة' : 'Filter'}
+                        </Button>
+                        {activeSearchTerm && (
+                            <Button type="button" variant="ghost" size="icon" onClick={clearSearch}>
+                                <RefreshCw className="h-4 w-4" />
+                            </Button>
+                        )}
+                    </form>
                 </div>
               </div>
           </CardHeader>

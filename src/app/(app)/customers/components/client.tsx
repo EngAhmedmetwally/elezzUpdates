@@ -43,7 +43,7 @@ import { ref, update } from "firebase/database";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 import { sendWhatsAppMessage } from "@/app/actions/whatsapp";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, XCircle, Clock, Loader2, Zap } from "lucide-react";
+import { CheckCircle2, XCircle, Clock, Loader2, Zap, Search, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 
@@ -62,6 +62,7 @@ export function CustomersClient<TData extends CustomerWithOrderCount, TValue>({
   const [sorting, setSorting] = React.useState<SortingState>([ { id: 'lastOrderDate', desc: true } ]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
   const [globalFilter, setGlobalFilter] = React.useState("");
+  const [filterInput, setFilterInput] = React.useState("");
   const [rowSelection, setRowSelection] = React.useState({});
   const [isBroadcastOpen, setIsBroadcastOpen] = React.useState(false);
   const [broadcastMessage, setBroadcastMessage] = React.useState("");
@@ -143,6 +144,16 @@ export function CustomersClient<TData extends CustomerWithOrderCount, TValue>({
     },
   });
 
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setGlobalFilter(filterInput);
+  };
+
+  const clearSearch = () => {
+    setFilterInput("");
+    setGlobalFilter("");
+  };
+
   const selectedRows = table.getFilteredSelectedRowModel().rows;
   const hasSelection = selectedRows.length > 0;
 
@@ -155,46 +166,60 @@ export function CustomersClient<TData extends CustomerWithOrderCount, TValue>({
   const filters = (
     <div className="flex flex-col gap-4 py-4">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-1 flex-col sm:flex-row gap-2 max-w-3xl">
-          <div className="flex-1">
-            <Input
-              placeholder={language === 'ar' ? 'بحث بالاسم أو الهاتف...' : 'Search by name or phone...'}
-              value={globalFilter ?? ""}
-              onChange={(event) => setGlobalFilter(event.target.value)}
-            />
-          </div>
-          <div className="w-full sm:w-48">
-            <Select value={recencyFilter} onValueChange={setRecencyFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder={language === 'ar' ? 'تصفية حسب النشاط' : 'Filter by activity'} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{language === 'ar' ? 'كل الأوقات' : 'All Time'}</SelectItem>
-                <SelectItem value="week">{language === 'ar' ? 'آخر أسبوع' : 'Last week'}</SelectItem>
-                <SelectItem value="month">{language === 'ar' ? 'آخر شهر' : 'Last month'}</SelectItem>
-                <SelectItem value="inactive">{language === 'ar' ? 'غير نشط > شهر' : 'Inactive > 1 mo'}</SelectItem>
-                <SelectItem value="never">{language === 'ar' ? 'بدون طلبات' : 'No orders'}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-full sm:w-48">
-            <Select value={orderCountFilter} onValueChange={setOrderCountFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder={language === 'ar' ? 'عدد الطلبات' : 'Order count'} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{language === 'ar' ? 'كل الطلبات' : 'All Counts'}</SelectItem>
-                <SelectItem value="1">{language === 'ar' ? 'طلبية واحدة' : '1 Order'}</SelectItem>
-                <SelectItem value="2">{language === 'ar' ? 'طلبيتان' : '2 Orders'}</SelectItem>
-                <SelectItem value="more">{language === 'ar' ? 'أكثر من طلبين' : 'More than 2'}</SelectItem>
-              </SelectContent>
-            </Select>
+        <div className="flex flex-1 flex-col sm:flex-row gap-2 max-w-4xl">
+          <form onSubmit={handleSearchSubmit} className="flex flex-1 gap-2">
+            <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                    placeholder={language === 'ar' ? 'بحث بالاسم أو الهاتف...' : 'Search by name or phone...'}
+                    value={filterInput}
+                    onChange={(event) => setFilterInput(event.target.value)}
+                    className="pl-10 h-11 text-slate-950 font-bold"
+                />
+            </div>
+            <Button type="submit" className="h-11 px-6">
+                {language === 'ar' ? 'بحث' : 'Search'}
+            </Button>
+            {globalFilter && (
+                <Button type="button" variant="ghost" onClick={clearSearch} className="h-11">
+                    <RefreshCw className="h-4 w-4" />
+                </Button>
+            )}
+          </form>
+          <div className="flex gap-2">
+              <div className="w-full sm:w-40">
+                <Select value={recencyFilter} onValueChange={setRecencyFilter}>
+                <SelectTrigger className="h-11">
+                    <SelectValue placeholder={language === 'ar' ? 'التوقيت' : 'Time'} />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">{language === 'ar' ? 'كل الأوقات' : 'All Time'}</SelectItem>
+                    <SelectItem value="week">{language === 'ar' ? 'آخر أسبوع' : 'Last week'}</SelectItem>
+                    <SelectItem value="month">{language === 'ar' ? 'آخر شهر' : 'Last month'}</SelectItem>
+                    <SelectItem value="inactive">{language === 'ar' ? 'غير نشط > شهر' : 'Inactive > 1 mo'}</SelectItem>
+                    <SelectItem value="never">{language === 'ar' ? 'بدون طلبات' : 'No orders'}</SelectItem>
+                </SelectContent>
+                </Select>
+            </div>
+            <div className="w-full sm:w-40">
+                <Select value={orderCountFilter} onValueChange={setOrderCountFilter}>
+                <SelectTrigger className="h-11">
+                    <SelectValue placeholder={language === 'ar' ? 'الطلبات' : 'Orders'} />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">{language === 'ar' ? 'كل الطلبات' : 'All Counts'}</SelectItem>
+                    <SelectItem value="1">{language === 'ar' ? 'طلبية واحدة' : '1 Order'}</SelectItem>
+                    <SelectItem value="2">{language === 'ar' ? 'طلبيتان' : '2 Orders'}</SelectItem>
+                    <SelectItem value="more">{language === 'ar' ? 'أكثر من طلبين' : 'More than 2'}</SelectItem>
+                </SelectContent>
+                </Select>
+            </div>
           </div>
         </div>
         {hasSelection && (
           <Button 
             variant="default" 
-            className="bg-green-600 hover:bg-green-700 shrink-0"
+            className="bg-green-600 hover:bg-green-700 shrink-0 h-11"
             onClick={() => setIsBroadcastOpen(true)}
           >
             <Zap className="me-2 h-4 w-4" />
