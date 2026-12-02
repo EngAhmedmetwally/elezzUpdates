@@ -98,32 +98,6 @@ export const getOrderColumns = (language: 'ar' | 'en', governorates: Governorate
       return <div className="text-end font-medium">{formatCurrency(amount, language)}</div>;
     },
   },
-   {
-    id: "totalCommission",
-    accessorFn: (row) => row.totalCommission || 0,
-    header: ({ column }) => {
-       return (
-        <div className="hidden lg:table-cell text-end">
-           <Button
-            variant="ghost"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          >
-            {language === 'ar' ? "إجمالي العمولة" : "Total Commission"}
-            <ArrowUpDown className={language === 'ar' ? 'ms-2 h-4 w-4' : 'ml-2 h-4 w-4'} />
-          </Button>
-        </div>
-       )
-    },
-    cell: ({ row }) => {
-      const totalCommission = row.original.totalCommission || 0;
-
-      if (row.original.status === 'ملغي') {
-        return <div className="hidden lg:table-cell text-end font-medium">-</div>;
-      }
-      
-      return <div className="hidden lg:table-cell text-end font-medium">{formatCurrency(totalCommission, language)}</div>;
-    },
-  },
   {
     accessorKey: "moderatorName",
     header: () => <div className="hidden lg:table-cell text-start">{language === 'ar' ? "المودريتور" : "Moderator"}</div>,

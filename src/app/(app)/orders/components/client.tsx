@@ -123,7 +123,6 @@ export function OrdersClient<TData extends Order, TValue>({
           {table.getRowModel().rows?.length ? (
             table.getRowModel().rows.map((row) => {
               const selectCell = row.getVisibleCells().find(cell => cell.column.id === 'select');
-              const totalCommission = row.original.totalCommission || 0;
               const items: OrderItem[] = Array.isArray(row.original.items) ? row.original.items : Object.values(row.original.items || {});
               
               const govId = row.original.governorateId || "alex";
@@ -176,14 +175,6 @@ export function OrdersClient<TData extends Order, TValue>({
                             {formatCurrency(row.original.total, language)}
                           </div>
                         </div>
-                        {row.original.status !== 'ملغي' && (
-                            <div className="text-start">
-                                <div className="text-[10px] font-bold text-muted-foreground uppercase">{language === 'ar' ? 'العمولة' : 'Comm.'}</div>
-                                <div className="font-bold text-sm text-orange-600">
-                                  {formatCurrency(totalCommission, language)}
-                                </div>
-                            </div>
-                        )}
                       </div>
                       <div onClick={(e) => e.stopPropagation()}>
                         <RowActions order={row.original} onUpdate={onUpdate} />
