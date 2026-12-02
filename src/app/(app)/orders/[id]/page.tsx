@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -27,7 +28,6 @@ import { useCachedDoc } from "@/hooks/use-cached-doc";
 import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 import { OrderForm } from "../new/order-form";
 import { OrderEditHistory } from "../components/order-edit-history";
-import { PendingOrdersList } from "../components/pending-orders-list";
 import { ReceiptView } from "../components/receipt-view";
 import { Label } from "@/components/ui/label";
 
@@ -279,8 +279,6 @@ export default function OrderDetailsPage() {
                 />
             </form>
         </PageHeader>
-
-        <PendingOrdersList />
 
         {order.notes && (
             <Card className="border-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 shadow-md border-2">

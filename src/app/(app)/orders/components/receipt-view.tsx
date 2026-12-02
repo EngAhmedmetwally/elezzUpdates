@@ -5,7 +5,8 @@ import * as React from "react";
 import { format } from "date-fns";
 import { Logo } from "@/components/icons/logo";
 import { formatCurrency } from "@/lib/utils";
-import type { Order, OrderItem, ReceiptSettings } from "@/lib/types";
+import type { Order, OrderItem, ReceiptSettings, Governorate } from "@/lib/types";
+import { useRealtimeCachedCollection } from "@/hooks/use-realtime-cached-collection";
 
 interface ReceiptViewProps {
   order: Order;
@@ -16,7 +17,14 @@ interface ReceiptViewProps {
 const Hr = () => <hr className="receipt-thermal-hr" />;
 
 export function ReceiptView({ order, language, settings }: ReceiptViewProps) {
+  const { data: governorates } = useRealtimeCachedCollection<Governorate>('governorates');
+  
   if (!order) return null;
+
+  const govName = React.useMemo(() => {
+    const govId = order.governorateId || "alex";
+    return governorates?.find(g => g.id === govId)?.name || govId;
+  }, [order.governorateId, governorates]);
 
   const orderItems: OrderItem[] = order.items ? (Array.isArray(order.items) ? order.items : Object.values(order.items)) : [];
   const itemsSubtotal = orderItems.reduce((acc: number, item: OrderItem) => acc + (Number(item.price) * Number(item.quantity)), 0);
@@ -57,6 +65,7 @@ export function ReceiptView({ order, language, settings }: ReceiptViewProps) {
         <div className="receipt-thermal-info">
              {s.showOrderId && <div className="info-item"><span>{language === 'ar' ? 'رقم الطلب' : 'Order'}:</span><span>{order.id}</span></div>}
              {s.showDate && <div className="info-item"><span>{language === 'ar' ? 'التاريخ' : 'Date'}:</span><span>{format(new Date(order.createdAt), "dd/MM/yy HH:mm")}</span></div>}
+             <div className="info-item"><span>{language === 'ar' ? 'المحافظة' : 'Province'}:</span><span>{govName}</span></div>
         </div>
 
         <Hr />

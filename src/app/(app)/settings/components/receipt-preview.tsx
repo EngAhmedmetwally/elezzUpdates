@@ -30,6 +30,7 @@ const mockOrder = {
     { productName: "صنف ثالث", quantity: 5, price: 10.00, weight: 0.1 },
   ],
   shippingCost: 30.00,
+  governorateId: "alex"
 };
 
 const Hr = () => <hr className="border-t border-dashed border-border my-2" />;
@@ -60,6 +61,7 @@ export function ReceiptPreview({ settings }: ReceiptPreviewProps) {
         <div className="space-y-0.5">
             {settings.showOrderId && <p className="text-xs break-words">{language === 'ar' ? 'رقم الطلب:' : 'Order ID:'} {mockOrder.id}</p>}
             {settings.showDate && <p className="text-xs break-words">{language === 'ar' ? 'التاريخ:' : 'Date:'} {format(new Date(mockOrder.createdAt), "dd/MM/yyyy HH:mm")}</p>}
+            <p className="text-xs break-words">{language === 'ar' ? 'المحافظة:' : 'Province:'} الإسكندرية</p>
         </div>
         
         {(settings.showOrderId || settings.showDate) && (settings.showCustomerName || settings.showFacebookName || settings.showCustomerPhone || settings.showCustomerPhone2 || settings.showCustomerAddress || settings.showPaymentMethod || settings.showCourierName || settings.showModeratorName || settings.showModeratorUsername) && <Hr />}
