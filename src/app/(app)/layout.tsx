@@ -48,7 +48,7 @@ import { UserNav } from "@/components/user-nav";
 const navItems = [
   { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard", arLabel: "متابعه الاعمال", id: "dashboard" },
   { href: "/orders", icon: Package, label: "Orders", arLabel: "الطلبات", id: "orders" },
-  { href: "/orders", icon: Search, label: "Order Details", arLabel: "تفاصيل الطلب", id: "orderDetails" },
+  { href: "/order-search", icon: Search, label: "Order Details", arLabel: "تفاصيل الطلب", id: "orderDetails" },
   { href: "/customers", icon: Users2, label: "Customers", arLabel: "العملاء", id: "customers" },
   { href: "/products", icon: ShoppingBag, label: "Products", arLabel: "المنتجات", id: "products" },
   { href: "/users", icon: Users, label: "Users", arLabel: "المستخدمون", id: "users" },

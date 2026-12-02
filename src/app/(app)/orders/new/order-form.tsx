@@ -96,12 +96,19 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
 
   const isAutoIdEnabled = appSettings?.autoGenerateOrderId === true;
 
-  // Filter governorates for the current user if they are restricted
+  // New Business Rule: Restricted users can only see their branch EXCEPT when status is 'تم التسجيل'
   const visibleGovernorates = React.useMemo(() => {
       if (!governorates) return [];
       if (isSuperAdmin || user?.governorateId === 'all') return governorates;
+      
+      // If it's a NEW order or editing a 'Registered' order, allow seeing all branches for potential transfer
+      if (!isEditMode || orderToEdit?.status === 'تم التسجيل') {
+          return governorates;
+      }
+      
+      // Locked status: only show assigned branch
       return governorates.filter(g => g.id === user?.governorateId);
-  }, [governorates, user, isSuperAdmin]);
+  }, [governorates, user, isSuperAdmin, isEditMode, orderToEdit]);
 
   const form = useForm<OrderFormValues>({
     resolver: zodResolver(orderFormSchema),
@@ -365,7 +372,14 @@ export function OrderForm({ onSuccess, orderToEdit }: OrderFormProps) {
     }
   }
   
-  const isGovSelectDisabled = !isSuperAdmin && user?.governorateId !== 'all';
+  // Logic: Allow editing governorate if SuperAdmin OR order is in 'Registered' status
+  const isGovSelectDisabled = React.useMemo(() => {
+      if (isSuperAdmin || user?.governorateId === 'all') return false;
+      if (isEditMode) {
+          return orderToEdit?.status !== 'تم التسجيل';
+      }
+      return false; // For new orders, always allow selection within visible list
+  }, [isSuperAdmin, user, isEditMode, orderToEdit]);
 
   return (
     <>
