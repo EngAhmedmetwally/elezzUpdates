@@ -7,8 +7,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useUser, useAuthActions, useDatabase } from "@/firebase";
-import { ref, query, orderByChild, equalTo, get, push, set } from "firebase/database";
+import { ref, push, set } from "firebase/database";
 import type { User, LoginLog } from "@/lib/types";
+import { authenticate } from "@/app/actions/auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +26,7 @@ import { useLanguage } from "@/components/language-provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Logo } from "@/components/icons/logo";
 import Link from "next/link";
+import { Loader2 } from "lucide-react";
 
 const formSchema = z.object({
   username: z.string().min(1, "اسم المستخدم مطلوب"),
@@ -103,76 +105,41 @@ export default function LoginPage() {
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
     
-    // 1. Handle emergency admin
-    if (values.username.toLowerCase() === 'admin' && values.password === 'admin304050') {
-        const adminUser: User = {
-            id: 'emergency-admin',
-            username: 'admin',
-            name: 'Emergency Admin',
-            email: 'emergency.admin@elezz.com',
-            role: 'Admin',
-            governorateId: 'all',
-            avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=admin`,
-            status: 'نشط',
-            createdAt: new Date().toISOString(),
-            orderVisibility: 'all'
-        };
-        await recordLogin(adminUser);
-        login(adminUser);
-        toast({
-            title: language === 'ar' ? "تم تسجيل الدخول" : "Logged In",
-            description: language === 'ar' ? "تم تسجيل الدخول كمسؤول طوارئ." : "Logged in as emergency admin.",
-        });
-        setIsSubmitting(false);
-        return;
-    }
-
-    // 2. Handle regular user login
     try {
-        const usersRef = ref(database, 'users');
-        const userQuery = query(usersRef, orderByChild('username'), equalTo(values.username));
-        const snapshot = await get(userQuery);
+        // Call the server action to handle authentication securely
+        const result = await authenticate(values.username, values.password);
 
-        if (snapshot.exists()) {
-            const usersData = snapshot.val();
-            const userId = Object.keys(usersData)[0];
-            const userFromDb: User = usersData[userId];
-
-            if (userFromDb.password === values.password) {
-                 if (userFromDb.status === 'معطل') {
-                    toast({
-                        variant: "destructive",
-                        title: language === 'ar' ? "فشل تسجيل الدخول" : "Login Failed",
-                        description: language === 'ar' ? "هذا الحساب معطل." : "This account is disabled.",
-                    });
-                } else {
-                    await recordLogin(userFromDb);
-                    login(userFromDb);
-                    toast({
-                        title: language === 'ar' ? "تم تسجيل الدخول" : "Logged In",
-                        description: language === 'ar' ? "تم تسجيل دخولك بنجاح." : "You have been successfully logged in.",
-                    });
-                }
-            } else {
-                 toast({
-                    variant: "destructive",
-                    title: language === 'ar' ? "فشل تسجيل الدخول" : "Login Failed",
-                    description: language === 'ar' ? "كلمة المرور غير صحيحة." : "Incorrect password.",
-                });
-            }
+        if (result.success && result.user) {
+            // Authentication successful, record login and update local state
+            await recordLogin(result.user);
+            login(result.user);
+            
+            toast({
+                title: language === 'ar' ? "تم تسجيل الدخول" : "Logged In",
+                description: language === 'ar' ? "تم تسجيل دخولك بنجاح." : "You have been successfully logged in.",
+            });
         } else {
+            // Handle specific error codes
+            let errorMessage = language === 'ar' ? "فشل تسجيل الدخول" : "Login Failed";
+            let errorDesc = language === 'ar' ? "اسم المستخدم أو كلمة المرور غير صحيحة." : "Invalid username or password.";
+
+            if (result.error === 'ACCOUNT_DISABLED') {
+                errorDesc = language === 'ar' ? "هذا الحساب معطل." : "This account is disabled.";
+            } else if (result.error === 'SYSTEM_ERROR') {
+                errorDesc = language === 'ar' ? "حدث خطأ في النظام، يرجى المحاولة لاحقاً." : "System error, please try again later.";
+            }
+
             toast({
                 variant: "destructive",
-                title: language === 'ar' ? "فشل تسجيل الدخول" : "Login Failed",
-                description: language === 'ar' ? "اسم المستخدم غير موجود." : "Username does not exist.",
+                title: errorMessage,
+                description: errorDesc,
             });
         }
-    } catch (error: any) {
-        console.error("Login failed:", error);
+    } catch (error) {
         toast({
             variant: "destructive",
-            title: language === 'ar' ? "فشل تسجيل الدخول" : "Login Failed",
-            description: language === 'ar' ? "حدث خطأ أثناء تسجيل الدخول." : "An error occurred during login.",
+            title: language === 'ar' ? "خطأ" : "Error",
+            description: language === 'ar' ? "حدث خطأ غير متوقع." : "An unexpected error occurred.",
         });
     } finally {
         setIsSubmitting(false);
@@ -231,8 +198,13 @@ export default function LoginPage() {
                   </FormItem>
                 )}
               />
-              <Button type="submit" className="w-full bg-orange-600 hover:bg-orange-700 text-white border-none shadow-md" disabled={isSubmitting}>
-                {isSubmitting ? (language === 'ar' ? 'جاري تسجيل الدخول...' : 'Signing in...') : (language === 'ar' ? 'تسجيل الدخول' : 'Sign In')}
+              <Button type="submit" className="w-full bg-orange-600 hover:bg-orange-700 text-white border-none shadow-md h-12" disabled={isSubmitting}>
+                {isSubmitting ? (
+                    <>
+                        <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                        {language === 'ar' ? 'جاري التحقق...' : 'Verifying...'}
+                    </>
+                ) : (language === 'ar' ? 'تسجيل الدخول' : 'Sign In')}
               </Button>
             </form>
           </Form>
